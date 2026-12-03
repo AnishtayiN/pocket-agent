@@ -1,19 +1,31 @@
 # -*- coding: utf-8 -*-
 """
-Pocket Agent for Windows — ایجنت جیبی (نسخه ویندوز)
+Aura for Windows — آورا (نسخه ویندوز)
 
-A desktop edition of Pocket Agent (AnishtayiN/pocket-agent) that runs on
-Windows 7 through 11. Pure Python standard library (tkinter UI), so the
-frozen .exe has no third-party runtime dependencies.
+A desktop edition of Aura (AnishtayiN/pocket-agent) for Windows 7 through 11.
+Pure Python standard library (tkinter UI), so the frozen .exe has no
+third-party runtime dependencies.
 
-Brain: Pollinations text API (keyless, OpenAI-compatible, reasoning model).
-Tools (executed locally, driven by a simple fenced-JSON protocol so any
-chat model can use them):
+v9.3 — the UI is a full "Aurora" revamp matching the Android app:
+  - deep-space dark theme with the cyan→indigo→violet aurora accents
+  - animated gradient header with a rotating aurora avatar ring
+  - live STREAMING answers (SSE) rendered token-by-token
+  - rich chat rendering: markdown headings/bold/italic, bullet & numbered
+    lists, inline code, dark code blocks with language labels, clickable
+    links, tool-activity rows with live done-state
+  - welcome screen with one-tap suggestion chips
+  - themed dialogs: memory manager, rename, about; chat export; clipboard
+    insert; stop button; DPI-aware crisp rendering
+
+Brain: Pollinations text API (keyless, OpenAI-compatible, reasoning model)
+with an automatic keyless fallback provider. Tools (executed locally,
+driven by a fenced-JSON protocol so any chat model can use them):
   web_search / web_fetch (Keenable public), generate_image (Pollinations),
   run_python (self-subprocess), read_file / write_file (workspace),
-  remember (long-term memory), get_time.
+  remember (long-term memory), get_time, get_weather, get_exchange_rate,
+  wikipedia_summary.
 
-Data lives in %APPDATA%\\PocketAgent (settings, memory, history, workspace).
+Data lives in %APPDATA%\\Aura (settings, memory, history, workspace).
 """
 
 import json
@@ -26,9 +38,11 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import webbrowser
 from datetime import datetime
 
 APP_NAME = "Aura"
+APP_VERSION = "9.3.0"
 POLLINATIONS_CHAT = "https://text.pollinations.ai/openai"
 POLLINATIONS_MODEL = "openai"
 FALLBACK_CHAT = "https://api.apisfreellm.com/v1"
@@ -40,7 +54,7 @@ HTTP_TIMEOUT = 120
 
 
 # --------------------------------------------------------------------------
-# Self-subprocess code runner:  PocketAgent.exe --run-code file.py file.out
+# Self-subprocess code runner:  Aura.exe --run-code file.py file.out
 # --------------------------------------------------------------------------
 
 def run_code_mode(code_path, out_path):
@@ -114,7 +128,7 @@ def http_json(url, payload, timeout=HTTP_TIMEOUT):
         data=data,
         headers={
             "Content-Type": "application/json",
-            "User-Agent": "Aura-Windows/9.2",
+            "User-Agent": "Aura-Windows/%s" % APP_VERSION,
         },
         method="POST",
     )
@@ -124,7 +138,7 @@ def http_json(url, payload, timeout=HTTP_TIMEOUT):
 
 def http_get_bytes(url, timeout=120):
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Aura-Windows/9.2"}
+        url, headers={"User-Agent": "Aura-Windows/%s" % APP_VERSION}
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
@@ -260,7 +274,7 @@ def tool_get_weather(args):
     q = urllib.parse.quote(city)
     req = urllib.request.Request(
         "https://wttr.in/%s?format=j1" % q,
-        headers={"User-Agent": "Aura-Windows/9.2"})
+        headers={"User-Agent": "Aura-Windows/%s" % APP_VERSION})
     with urllib.request.urlopen(req, timeout=60) as resp:
         root = json.loads(resp.read().decode("utf-8", "replace"))
     cur = (root.get("current_condition") or [{}])[0]
@@ -285,7 +299,7 @@ def tool_exchange_rate(args):
         return "خطا: from و to لازم است"
     req = urllib.request.Request(
         "https://open.er-api.com/v6/latest/%s" % src,
-        headers={"User-Agent": "Aura-Windows/9.2"})
+        headers={"User-Agent": "Aura-Windows/%s" % APP_VERSION})
     with urllib.request.urlopen(req, timeout=60) as resp:
         root = json.loads(resp.read().decode("utf-8", "replace"))
     if root.get("result") != "success":
@@ -306,7 +320,7 @@ def tool_wikipedia(args):
     q = urllib.parse.quote(title.replace(" ", "_"))
     req = urllib.request.Request(
         "https://%s.wikipedia.org/api/rest_v1/page/summary/%s" % (lang, q),
-        headers={"User-Agent": "Aura-Windows/9.2"})
+        headers={"User-Agent": "Aura-Windows/%s" % APP_VERSION})
     with urllib.request.urlopen(req, timeout=60) as resp:
         root = json.loads(resp.read().decode("utf-8", "replace"))
     extract = (root.get("extract") or "").strip()
@@ -325,6 +339,20 @@ TOOLS = {
     "get_weather": tool_get_weather,
     "get_exchange_rate": tool_exchange_rate,
     "wikipedia_summary": tool_wikipedia,
+}
+
+TOOL_LABELS = {
+    "web_search": "جستجوی وب",
+    "web_fetch": "خواندن صفحه",
+    "generate_image": "ساخت تصویر",
+    "run_python": "اجرای کد پایتون",
+    "write_file": "ذخیره فایل",
+    "read_file": "خواندن فایل",
+    "get_weather": "آب‌وهوا",
+    "get_exchange_rate": "نرخ ارز",
+    "wikipedia_summary": "ویکی‌پدیا",
+    "remember": "ذخیره در حافظه",
+    "get_time": "ساعت",
 }
 
 TOOL_BLOCK_RE = re.compile(r"```tool\s*(\{.*?\})\s*```", re.DOTALL)
@@ -359,7 +387,7 @@ def system_prompt(agent_name, memory_facts):
 
 
 # --------------------------------------------------------------------------
-# Agent loop
+# Agent loop (streaming + fallback + stop)
 # --------------------------------------------------------------------------
 
 class Agent(object):
@@ -367,65 +395,127 @@ class Agent(object):
         self.settings = settings
         self.memory = memory
 
-    def chat_once(self, messages):
-        """One completion: primary provider first, then the keyless fallback;
-        each provider is tried twice with a short pause between attempts
-        (mirrors the Android app's resilience)."""
+    def chat_stream(self, messages, on_event, should_stop=None):
+        """Streaming completion (SSE): primary provider first, then the
+        keyless fallback; partial output is kept if a stream dies mid-way
+        (mirrors the Android app). Returns (content, reasoning)."""
         providers = [
             (POLLINATIONS_CHAT, {"model": POLLINATIONS_MODEL, "messages": messages}),
-            (FALLBACK_CHAT, {"model": FALLBACK_MODEL, "messages": messages, "reasoning": True}),
+            (FALLBACK_CHAT, {"model": FALLBACK_MODEL, "messages": messages,
+                             "reasoning": True}),
         ]
         last_err = None
         for url, payload in providers:
-            for attempt in (1, 2):
-                try:
-                    result = http_json(url, payload)
-                    choice = (result.get("choices") or [{}])[0]
-                    message = choice.get("message") or {}
-                    return (message.get("content") or ""), (message.get("reasoning") or "")
-                except Exception as exc:
-                    last_err = exc
-                    if attempt == 1:
-                        time.sleep(2)
+            body = dict(payload)
+            body["stream"] = True
+            content_parts = []
+            reason_parts = []
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps(body).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "User-Agent": "Aura-Windows/%s" % APP_VERSION,
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+                    for raw in resp:
+                        if should_stop is not None and should_stop():
+                            break
+                        line = raw.decode("utf-8", "replace").strip()
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if not data:
+                            continue
+                        if data == "[DONE]":
+                            break
+                        try:
+                            chunk = json.loads(data)
+                        except Exception:
+                            continue
+                        if chunk.get("error"):
+                            err = chunk["error"]
+                            msg = err.get("message") if isinstance(err, dict) else str(err)
+                            raise RuntimeError(msg or "خطای سرویس")
+                        choices = chunk.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta") or {}
+                        r = delta.get("reasoning") or delta.get("reasoning_content") or ""
+                        c = delta.get("content") or ""
+                        if r:
+                            reason_parts.append(r)
+                            on_event("reason", r)
+                        if c:
+                            content_parts.append(c)
+                            on_event("delta", c)
+                got_any = bool(content_parts) or bool(reason_parts)
+                if got_any or (should_stop is not None and should_stop()):
+                    return "".join(content_parts), "".join(reason_parts)
+                last_err = RuntimeError("پاسخ خالی از سرویس")
+            except Exception as exc:
+                if content_parts or reason_parts:
+                    # stream died mid-answer: keep what arrived
+                    return "".join(content_parts), "".join(reason_parts)
+                last_err = exc
+                time.sleep(1.5)
+        # last resort: plain (non-streaming) requests, one attempt each
+        for url, payload in providers:
+            try:
+                result = http_json(url, payload)
+                choice = (result.get("choices") or [{}])[0]
+                message = choice.get("message") or {}
+                return (message.get("content") or ""), (message.get("reasoning") or "")
+            except Exception as exc:
+                last_err = exc
         raise RuntimeError("سرویس هوش مصنوعی پاسخ نداد: %s" % last_err)
 
-    def run(self, history, on_status, should_stop=None):
-        """history: list of {role, content} without system. Reports progress
-        via on_status(kind, payload); when should_stop() turns True the loop
-        stops cleanly between rounds. Returns final answer text."""
+    def run(self, history, on_event, should_stop=None):
+        """history: list of {role, content} without system. Streams deltas and
+        tool activity through on_event(kind, payload); when should_stop()
+        turns True the loop stops cleanly. Returns (answer, reasoning, stopped)."""
         agent_name = self.settings.get("agent_name") or "آورا"
         messages = [{"role": "system",
                      "content": system_prompt(agent_name, self.memory)}]
         messages += history
-        reasoning_all = ""
+        reasoning_all = []
         content = ""
         for _round in range(MAX_TOOL_ROUNDS):
             if should_stop is not None and should_stop():
                 stopped = "⏹ متوقف شد."
                 if content.strip():
                     stopped += "\n" + content.strip()
-                return stopped, reasoning_all.strip()
-            content, reasoning = self.chat_once(messages)
+                return stopped, "\n".join(reasoning_all).strip(), True
+            content, reasoning = self.chat_stream(messages, on_event, should_stop)
             if reasoning:
-                reasoning_all += reasoning + "\n"
+                reasoning_all.append(reasoning)
+            if should_stop is not None and should_stop():
+                stopped = "⏹ متوقف شد."
+                if content.strip():
+                    stopped += "\n" + content.strip()
+                return stopped, "\n".join(reasoning_all).strip(), True
             match = TOOL_BLOCK_RE.search(content or "")
             if not match:
-                return content.strip(), reasoning_all.strip()
+                return content.strip(), "\n".join(reasoning_all).strip(), False
             try:
                 call = json.loads(match.group(1))
                 name = call.get("name") or ""
                 args = call.get("args") or {}
             except Exception:
-                return content.strip(), reasoning_all.strip()
-            on_status("tool", name)
+                return content.strip(), "\n".join(reasoning_all).strip(), False
+            on_event("tool", name)
             result_text = self.execute_tool(name, args)
+            on_event("tool_done", name)
             messages.append({"role": "assistant", "content": content})
             messages.append({
                 "role": "user",
                 "content": "نتیجه ابزار %s:\n%s" % (name, result_text),
             })
         return ("به سقف دفعات استفاده از ابزار رسیدم؛ "
-                "همین‌جا جمع‌بندی می‌کنم: " + (content or "")), reasoning_all.strip()
+                "همین‌جا جمع‌بندی می‌کنم: " + (content or "")), "\n".join(reasoning_all).strip(), False
 
     def execute_tool(self, name, args):
         if name == "remember":
@@ -445,140 +535,883 @@ class Agent(object):
             return "خطای ابزار %s: %s" % (name, exc)
 
 
-# --------------------------------------------------------------------------
-# UI
-# --------------------------------------------------------------------------
+# ==========================================================================
+# Aurora theme
+# ==========================================================================
 
-def start_ui():
-    import tkinter as tk
-    from tkinter import filedialog, messagebox, scrolledtext, simpledialog
+BG = "#070B14"        # deep space
+PANEL = "#0E1424"     # cards / header
+PANEL2 = "#121A2E"    # soft fill
+INPUT_BG = "#0C1322"
+HAIR = "#1D2740"      # hairline borders
+TEXT = "#E7ECF6"
+MUTED = "#93A0B8"
+ACCENT1 = "#22D3EE"   # cyan
+ACCENT2 = "#818CF8"   # indigo
+ACCENT3 = "#C084FC"   # violet
+USER_BUB = "#262152"  # user bubble
+CODE_BG = "#0B1226"
+CODE_FG = "#E2E8F0"
+CODE_LANG = "#7DD3FC"
+SUCCESS = "#34D399"
+DANGER = "#F87171"
+AMBER = "#F59E0B"
+LINK = "#8FB3FF"
 
-    settings = load_json("settings.json", {})
-    if "agent_name" not in settings:
-        settings["agent_name"] = "آورا"
-    memory = load_json("memory.json", [])
-    history = load_json("history.json", [])
-    agent = Agent(settings, memory)
 
-    root = tk.Tk()
-    root.title("آورا — Aura")
-    root.geometry("860x640")
-    root.minsize(640, 480)
+def _rgb(hexcolor):
+    hexcolor = hexcolor.lstrip("#")
+    return tuple(int(hexcolor[i:i + 2], 16) for i in (0, 2, 4))
 
-    bg = "#FAFAF8"
-    accent = "#0E7C9C"
-    root.configure(bg=bg)
-    font_main = ("Tahoma", 11)
-    font_small = ("Tahoma", 9)
 
-    # header
-    header = tk.Frame(root, bg=bg)
-    header.pack(fill="x", padx=12, pady=(10, 4))
-    title_var = tk.StringVar(value=settings["agent_name"])
-    tk.Label(header, textvariable=title_var, font=("Tahoma", 15, "bold"),
-             bg=bg, fg="#1C2321").pack(side="right")
-    status_var = tk.StringVar(value="آماده")
-    tk.Label(header, textvariable=status_var, font=font_small,
-             bg=bg, fg="#6B7280").pack(side="right", padx=8)
+def _hex(rgb_tuple):
+    return "#%02x%02x%02x" % rgb_tuple
 
-    def on_new_chat():
-        del history[:]
-        save_json("history.json", history)
-        chat.configure(state="normal")
-        chat.delete("1.0", "end")
-        chat.configure(state="disabled")
 
-    def on_memory():
-        win = tk.Toplevel(root)
-        win.title("حافظه بلندمدت ایجنت")
-        win.geometry("520x380")
-        tk.Label(win, text="هر واقعیت در یک خط:",
-                 font=font_small).pack(anchor="e", padx=10, pady=6)
-        box = scrolledtext.ScrolledText(win, font=font_main, wrap="word")
-        box.pack(fill="both", expand=True, padx=10)
-        box.insert("1.0", "\n".join(memory))
+def _mix(c1, c2, t):
+    a, b = _rgb(c1), _rgb(c2)
+    return _hex(tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3)))
+
+
+AURORA_STOPS = (ACCENT1, ACCENT2, ACCENT3)
+
+
+def aurora_color(pos):
+    """Sample the cyan→indigo→violet gradient at pos in [0, 1)."""
+    pos = pos % 1.0
+    scaled = pos * 3.0
+    idx = int(scaled)
+    frac = scaled - idx
+    return _mix(AURORA_STOPS[idx % 3], AURORA_STOPS[(idx + 1) % 3], frac)
+
+
+def ui_font_family():
+    """Segoe UI (with full Arabic glyphs) on Win8+, Tahoma on Windows 7."""
+    try:
+        v = sys.getwindowsversion()  # noqa: W4210 - Windows only build
+        if getattr(v, "build", 0) >= 9200:
+            return "Segoe UI"
+    except Exception:
+        pass
+    return "Tahoma"
+
+
+def enable_dpi_awareness():
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+
+SUGGESTIONS = [
+    "هوای تهران الان چطوره؟",
+    "قیمت دلار و یورو امروز چنده؟",
+    "یه عکس از غروب دریا بساز",
+    "اخبار امروز دنیا رو بگو",
+    "یه اسکریپت پایتون بنویس که فایل‌های تکراری رو پیدا کنه",
+    "خلاصه‌ای از تاریخ ایران باستان بگو",
+]
+
+
+# ==========================================================================
+# The Aurora UI
+# ==========================================================================
+
+class AuraApp(object):
+
+    def __init__(self, root, settings, memory, history, agent):
+        self.root = root
+        self.settings = settings
+        self.memory = memory
+        self.history = history
+        self.agent = agent
+
+        self.events = queue.Queue()
+        self.state = {"busy": False, "stop": False, "t0": 0.0}
+        self.font = ui_font_family()
+        self._link_n = 0
+        self._need_header = True
+        self._live_text = ""
+        self._ring_angle = 0.0
+        self._dot_phase = 0
+
+        root.title("آورا — Aura")
+        root.geometry("1020x700")
+        root.minsize(760, 540)
+        root.configure(bg=BG)
+
+        self._build_styles()
+        self._build_header()
+        self._build_toolbar()
+        self._build_body()
+        self._build_statusbar()
+        self._apply_history()
+        root.bind("<Configure>", self._on_resize)
+        self.root.after(80, self._tick)
+        self.root.after(60, self._poll)
+
+    # ------------------------------------------------------------------
+    # construction
+    # ------------------------------------------------------------------
+
+    def _build_styles(self):
+        c = self.chat_tags = {}
+        f = self.font
+        c["user_name"] = dict(foreground=ACCENT2, font=(f, 10, "bold"), justify="right")
+        c["user_text"] = dict(foreground=TEXT, background=USER_BUB, justify="right",
+                              font=(f, 10), lmargin1=70, lmargin2=70, rmargin=10,
+                              spacing1=3, spacing3=3)
+        c["user_time"] = dict(foreground=MUTED, font=(f, 8), justify="right")
+        c["agent_name"] = dict(foreground=ACCENT3, font=(f, 10, "bold"), justify="right")
+        c["agent_time"] = dict(foreground=MUTED, font=(f, 8), justify="right")
+        c["agent_text"] = dict(foreground=TEXT, justify="right", font=(f, 10),
+                               lmargin1=4, rmargin=4, spacing1=2)
+        c["reason"] = dict(foreground=MUTED, font=(f, 9), justify="right",
+                           background=PANEL2, lmargin1=8, lmargin2=8, rmargin=8,
+                           spacing1=2)
+        c["reason_label"] = dict(foreground=ACCENT1, font=(f, 8, "bold"), justify="right")
+        c["tool"] = dict(foreground=MUTED, font=(f, 9), justify="right", spacing1=2)
+        c["tool_done"] = dict(foreground=SUCCESS, font=(f, 9), justify="right", spacing1=2)
+        c["error"] = dict(foreground=DANGER, font=(f, 10, "bold"), justify="right")
+        c["h1"] = dict(foreground=TEXT, font=(f, 15, "bold"), justify="right", spacing1=10)
+        c["h2"] = dict(foreground=TEXT, font=(f, 13, "bold"), justify="right", spacing1=8)
+        c["h3"] = dict(foreground=TEXT, font=(f, 11, "bold"), justify="right", spacing1=6)
+        c["bold"] = dict(font=(f, 10, "bold"))
+        c["italic"] = dict(font=(f, 10, "italic"))
+        c["icode"] = dict(font=("Consolas", 9), background=PANEL2, foreground="#F0ABFC")
+        c["code"] = dict(font=("Consolas", 9), background=CODE_BG, foreground=CODE_FG,
+                         justify="left", lmargin1=12, lmargin2=12, rmargin=12,
+                         spacing1=1, spacing3=1)
+        c["codelang"] = dict(font=("Consolas", 8), background=CODE_BG,
+                             foreground=CODE_LANG, justify="left", lmargin1=12)
+        c["bullet"] = dict(foreground=ACCENT2, font=(f, 10, "bold"), justify="right")
+        c["spacer"] = dict(font=(f, 4))
+
+    def _new_canvas_avatar(self, parent, size, static=False):
+        """A gradient-ring avatar drawn on a Canvas. Returns the canvas."""
+        pad = 4
+        canvas = tk.Canvas(parent, width=size, height=size, bg=BG, bd=0,
+                           highlightthickness=0)
+        cx = cy = size / 2.0
+        r_outer = size / 2.0 - pad
+        segs = 24
+        ring_items = []
+        for i in range(segs):
+            start = i * (360.0 / segs)
+            item = canvas.create_arc(
+                cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer,
+                start=start, extent=360.0 / segs + 1.5, style="arc",
+                outline=ACCENT2, width=max(2, size // 26))
+            ring_items.append(item)
+        # inner disc: three concentric fills fake a gradient
+        for frac, color in ((1.0, _mix(ACCENT2, ACCENT3, 0.45)),
+                            (0.78, ACCENT2),
+                            (0.56, _mix(ACCENT2, ACCENT1, 0.35))):
+            r = r_outer * frac
+            canvas.create_oval(cx - r, cy - r, cx + r, cy + r,
+                               fill=color, outline="")
+        canvas.create_text(cx, cy, text="✦", fill="#FFFFFF",
+                           font=(self.font, max(9, int(size / 5)), "bold"))
+        canvas.ring_items = ring_items
+        canvas.ring_cx, canvas.ring_cy, canvas.ring_r = cx, cy, r_outer
+        if static:
+            self._paint_ring(canvas, 0.0)
+        return canvas
+
+    def _paint_ring(self, canvas, phase):
+        segs = len(canvas.ring_items)
+        step = 360.0 / segs
+        for i, item in enumerate(canvas.ring_items):
+            canvas.itemconfig(item, start=i * step + phase,
+                              outline=aurora_color((i / float(segs) + phase / 360.0) % 1.0))
+
+    def _build_header(self):
+        self.header = tk.Canvas(self.root, height=64, bg=BG, bd=0,
+                                highlightthickness=0)
+        self.header.pack(fill="x", side="top")
+        self.header.update_idletasks()
+        self._build_header_items()
+
+    def _build_header_items(self):
+        c = self.header
+        c.delete("all")
+        w = max(c.winfo_width(), 400)
+        h = 64
+        # aurora wash: one vertical line per column, re-colored each tick
+        self.wash_cols = max(90, w // 8)
+        self.wash_items = []
+        for i in range(self.wash_cols):
+            x = i * w / float(self.wash_cols - 1)
+            self.wash_items.append(
+                c.create_line(x, 0, x, h, fill=BG, width=(w / self.wash_cols) + 1.5))
+        # avatar on the right (RTL start)
+        ax = w - 34
+        self.avatar = self._new_canvas_avatar_on(c, ax, 32, 44)
+        # agent name + status
+        c.create_text(w - 66, 22, text=self.settings.get("agent_name") or "آورا",
+                      anchor="e", fill=TEXT, font=(self.font, 14, "bold"))
+        self.dot_item = c.create_oval(w - 74, 40, w - 66, 48, fill=SUCCESS, outline="")
+        self.status_item = c.create_text(w - 80, 44, text="آماده — دستیار هوشمند تو",
+                                         anchor="e", fill=MUTED, font=(self.font, 9))
+        # bottom hairline
+        c.create_line(0, h - 1, w, h - 1, fill=HAIR)
+        self._header_w = w
+
+    def _new_canvas_avatar_on(self, canvas, cx, cy, size):
+        """Draw the avatar directly onto an existing canvas; returns info dict."""
+        r_outer = size / 2.0
+        segs = 24
+        ring_items = []
+        for i in range(segs):
+            start = i * (360.0 / segs)
+            item = canvas.create_arc(
+                cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer,
+                start=start, extent=360.0 / segs + 1.5, style="arc",
+                outline=ACCENT2, width=2)
+            ring_items.append(item)
+        for frac, color in ((1.0, _mix(ACCENT2, ACCENT3, 0.45)),
+                            (0.76, ACCENT2),
+                            (0.52, _mix(ACCENT2, ACCENT1, 0.35))):
+            r = r_outer * frac
+            canvas.create_oval(cx - r, cy - r, cx + r, cy + r,
+                               fill=color, outline="")
+        canvas.create_text(cx, cy, text="✦", fill="#FFFFFF",
+                           font=(self.font, int(size / 4), "bold"))
+        return {"items": ring_items, "segs": segs}
+
+    def _on_resize(self, event):
+        if event.widget is self.root and hasattr(self, "_header_w"):
+            w = self.header.winfo_width()
+            if w > 100 and abs(w - getattr(self, "_header_w", 0)) > 12:
+                self._build_header_items()
+
+    def _build_toolbar(self):
+        bar = tk.Frame(self.root, bg=BG)
+        bar.pack(fill="x", side="top")
+        self._tool_buttons = []
+        for label, cmd in (
+            ("گفت‌وگوی جدید", self.new_chat),
+            ("خروجی گفتگو", self.export_chat),
+            ("حافظه", self.open_memory),
+            ("نام ایجنت", self.open_rename),
+            ("درباره", self.open_about),
+        ):
+            b = tk.Button(bar, text=label, command=cmd, bd=0, relief="flat",
+                          bg=PANEL, fg=TEXT, activebackground=PANEL2,
+                          activeforeground=TEXT, font=(self.font, 9),
+                          padx=12, pady=4, cursor="hand2",
+                          highlightthickness=1, highlightbackground=HAIR)
+            b.pack(side="right", padx=(0, 6), pady=(6, 2))
+            b.bind("<Enter>", lambda e, w=b: w.configure(bg=PANEL2))
+            b.bind("<Leave>", lambda e, w=b: w.configure(bg=PANEL))
+            self._tool_buttons.append(b)
+
+    def _build_body(self):
+        body = tk.Frame(self.root, bg=BG)
+        body.pack(fill="both", expand=True, side="top")
+
+        # ----- welcome (empty state) -----
+        self.welcome = tk.Frame(body, bg=BG)
+
+        wc = tk.Canvas(self.welcome, width=96, height=96, bg=BG,
+                       highlightthickness=0, bd=0)
+        wc.pack(pady=(26, 8))
+        self.welcome_avatar = self._new_canvas_avatar_on(wc, 48, 48, 84)
+        wc.ring_items = self.welcome_avatar["items"]
+        self._paint_ring(wc, 0.0)
+        self.welcome_canvas = wc
+
+        name = self.settings.get("agent_name") or "آورا"
+        hour = datetime.now().hour
+        greeting = ("صبح بخیر!" if 5 <= hour < 12 else
+                    "ظهر بخیر!" if 12 <= hour < 17 else
+                    "عصر بخیر!" if 17 <= hour < 21 else "شب بخیر!")
+        tk.Label(self.welcome, text="%s من %s‌ام" % (greeting, name),
+                 bg=BG, fg=TEXT, font=(self.font, 17, "bold")).pack()
+        tk.Label(self.welcome,
+                 text="فکر می‌کنم، در وب تحقیق می‌کنم، کد می‌نویسم و اجرا می‌کنم، تصویر می‌سازم و کار را کامل تحویل می‌دهم.",
+                 bg=BG, fg=MUTED, font=(self.font, 9)).pack(pady=(4, 14))
+
+        chips = tk.Frame(self.welcome, bg=BG)
+        chips.pack()
+        for idx, s in enumerate(SUGGESTIONS):
+            b = tk.Button(chips, text="✦  " + s, command=lambda t=s: self.send_message(t),
+                          bd=0, relief="flat", bg=PANEL, fg=TEXT,
+                          activebackground=PANEL2, activeforeground=ACCENT1,
+                          font=(self.font, 9), padx=14, pady=7, cursor="hand2",
+                          anchor="e", justify="right", wraplength=340,
+                          highlightthickness=1, highlightbackground=HAIR)
+            b.grid(row=idx // 2, column=idx % 2, padx=6, pady=5, sticky="e")
+            b.bind("<Enter>", lambda e, w=b: w.configure(bg=PANEL2, fg=ACCENT1))
+            b.bind("<Leave>", lambda e, w=b: w.configure(bg=PANEL, fg=TEXT))
+
+        tk.Label(self.welcome, text="یک پیام بنویس یا یکی از پیشنهادهای بالا را بزن",
+                 bg=BG, fg=MUTED, font=(self.font, 8)).pack(pady=(12, 0))
+
+        # ----- chat -----
+        chatwrap = tk.Frame(body, bg=BG)
+        self.chat = tk.Text(chatwrap, bg=BG, fg=TEXT, wrap="word", bd=0,
+                            highlightthickness=0, padx=14, pady=10,
+                            insertbackground=TEXT, selectbackground=PANEL2,
+                            state="disabled", cursor="arrow")
+        scroll = tk.Scrollbar(chatwrap, command=self.chat.yview, bg=PANEL,
+                              troughcolor=BG, activebackground=PANEL2,
+                              bd=0, relief="flat", width=10,
+                              elementborderwidth=0)
+        self.chat.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="left", fill="y")
+        self.chat.pack(side="right", fill="both", expand=True)
+        self.chat_scroll = scroll
+        self.chatwrap = chatwrap
+
+        for tag, opts in self.chat_tags.items():
+            self.chat.tag_configure(tag, **opts)
+        self.chat.mark_set("live_start", "1.0")
+        self.chat.mark_gravity("live_start", "left")
+
+        self._build_chat_menu()
+        if self.history:
+            chatwrap.pack(fill="both", expand=True)
+        else:
+            self.welcome.pack(fill="both", expand=True)
+
+    def _build_chat_menu(self):
+        menu = tk.Menu(self.chat, tearoff=0, bg=PANEL, fg=TEXT,
+                       activebackground=PANEL2, activeforeground=TEXT, bd=0)
+        menu.add_command(label="کپی", command=self._copy_selection)
+        menu.add_command(label="کپی کل گفتگو", command=self._copy_all)
+        menu.add_separator()
+        menu.add_command(label="پاک کردن گفتگو", command=self.new_chat)
+        self.chat_menu = menu
+        self.chat.bind("<Button-3>", lambda e: self.chat_menu.tk_popup(e.x_root, e.y_root))
+
+    def _build_statusbar(self):
+        bar = tk.Frame(self.root, bg=PANEL, height=26)
+        bar.pack(fill="x", side="bottom")
+        bar.pack_propagate(False)
+        tk.Label(bar, text="آورا v%s — ویندوز" % APP_VERSION, bg=PANEL,
+                 fg=MUTED, font=(self.font, 8)).pack(side="left", padx=10)
+        self.status_label = tk.Label(bar, text="آماده", bg=PANEL, fg=MUTED,
+                                     font=(self.font, 9))
+        self.status_label.pack(side="right", padx=10)
+
+    def _build_composer(self):
+        pass  # built inside _build_body area below (kept as method for clarity)
+
+    # ------------------------------------------------------------------
+    # chat rendering helpers
+    # ------------------------------------------------------------------
+
+    def _chat_insert(self, text, tags=()):
+        self.chat.configure(state="normal")
+        self.chat.insert("end", text, tags)
+        self.chat.configure(state="disabled")
+
+    def _at_bottom(self):
+        try:
+            return self.chat.yview()[1] > 0.97
+        except Exception:
+            return True
+
+    def _see_end(self):
+        self.chat.see("end")
+
+    def _stamp(self):
+        return datetime.now().strftime("%H:%M")
+
+    def _next_link_tag(self, url):
+        tag = "link_%d" % self._link_n
+        self._link_n += 1
+        self.chat.tag_configure(tag, foreground=LINK, underline=True)
+        self.chat.tag_bind(tag, "<Button-1>",
+                           lambda e, u=url: webbrowser.open(u))
+        self.chat.tag_bind(tag, "<Enter>",
+                           lambda e: self.chat.configure(cursor="hand2"))
+        self.chat.tag_bind(tag, "<Leave>",
+                           lambda e: self.chat.configure(cursor="arrow"))
+        return tag
+
+    INLINE_RE = re.compile(
+        r"(\*\*.+?\*\*"          # **bold**
+        r"|\*[^*\n]+?\*"         # *italic*
+        r"|`[^`\n]+?`"           # `code`
+        r"|\[[^\]\n]+?\]\([^)\n]+?\))")  # [label](url)
+
+    def _render_inline(self, text, extra=()):
+        pos = 0
+        for m in self.INLINE_RE.finditer(text):
+            if m.start() > pos:
+                self._chat_insert(text[pos:m.start()], extra)
+            tok = m.group(0)
+            if tok.startswith("**"):
+                self._chat_insert(tok[2:-2], extra + ("bold",))
+            elif tok.startswith("`"):
+                self._chat_insert(tok[1:-1], extra + ("icode",))
+            elif tok.startswith("["):
+                try:
+                    label = tok[1:tok.index("]")]
+                    url = tok[tok.index("](") + 2:tok.rindex(")")]
+                except Exception:
+                    self._chat_insert(tok, extra)
+                else:
+                    if re.match(r"^https?://", url):
+                        self._chat_insert(label, extra + (self._next_link_tag(url),))
+                    else:
+                        self._chat_insert(label, extra + ("bold",))
+            else:  # *italic*
+                self._chat_insert(tok[1:-1], extra + ("italic",))
+            pos = m.end()
+        if pos < len(text):
+            self._chat_insert(text[pos:], extra)
+
+    NUMBERED_RE = re.compile(r"^\d{1,3}[.)]\s")
+
+    def _render_markdown(self, text):
+        lines = text.split("\n")
+        i = 0
+        in_code = False
+        while i < len(lines):
+            line = lines[i]
+            stripped = line.strip()
+            if stripped.startswith("```"):
+                if not in_code:
+                    in_code = True
+                    lang = stripped[3:].strip()
+                    self._chat_insert("\n", ())
+                    if lang:
+                        self._chat_insert(lang + "\n", ("codelang",))
+                    # keep the fence visually attached to its body
+                else:
+                    in_code = False
+                    self._chat_insert("\n", ())
+                i += 1
+                continue
+            if in_code:
+                self._chat_insert(line + "\n", ("code",))
+                i += 1
+                continue
+            if not stripped:
+                self._chat_insert("\n", ("spacer",))
+                i += 1
+                continue
+            if stripped.startswith("### "):
+                self._render_inline(stripped[4:], ("h3",))
+            elif stripped.startswith("## "):
+                self._render_inline(stripped[3:], ("h2",))
+            elif stripped.startswith("# "):
+                self._render_inline(stripped[2:], ("h1",))
+            elif stripped in ("---", "***", "___"):
+                self._chat_insert("────────────────────\n", ("tool",))
+            elif stripped.startswith("- ") or stripped.startswith("* "):
+                self._chat_insert("• ", ("bullet",))
+                self._render_inline(stripped[2:])
+            elif self.NUMBERED_RE.match(stripped):
+                marker = stripped.split(" ")[0]
+                self._chat_insert(marker + " ", ("bullet",))
+                self._render_inline(stripped[len(marker) + 1:])
+            elif stripped.startswith("> "):
+                self._chat_insert("❝ ", ("bullet",))
+                self._render_inline(stripped[2:], ("reason",))
+            else:
+                self._render_inline(stripped)
+            self._chat_insert("\n", ())
+            i += 1
+        if in_code:
+            self._chat_insert("\n", ())
+
+    def _write_agent_header(self):
+        self._chat_insert("\n", ("spacer",))
+        self._chat_insert("%s " % (self.settings.get("agent_name") or "آورا"),
+                          ("agent_name",))
+        self._chat_insert(self._stamp() + "\n", ("agent_time",))
+
+    def append_user(self, text):
+        follow = self._at_bottom()
+        self._chat_insert("\n", ("spacer",))
+        self._chat_insert("شما ", ("user_name",))
+        self._chat_insert(self._stamp() + "\n", ("user_time",))
+        self._chat_insert(text + "\n", ("user_text",))
+        if follow:
+            self._see_end()
+
+    def _tool_row(self, name, done):
+        label = TOOL_LABELS.get(name, name)
+        follow = self._at_bottom()
+        if done:
+            # replace the running row (from tool_start mark) with a done row
+            try:
+                self.chat.configure(state="normal")
+                self.chat.delete("tool_start", "end-1c")
+                self.chat.insert("end", "✓ %s\n" % label, ("tool_done",))
+                self.chat.configure(state="disabled")
+            except Exception:
+                pass
+        else:
+            self.chat.mark_set("tool_start", "end-1c")
+            self.chat.mark_gravity("tool_start", "left")
+            self._chat_insert("⏳ %s…\n" % label, ("tool",))
+            # streaming resumes after the tool row: restart the live region here
+            self.chat.mark_set("live_start", "end-1c")
+            self._live_text = ""
+        if follow:
+            self._see_end()
+
+    def _append_stream(self, text):
+        if self._need_header:
+            self._write_agent_header()
+            self._need_header = False
+            self.chat.mark_set("live_start", "end-1c")
+            self.chat.mark_gravity("live_start", "left")
+            self._live_text = ""
+        self._live_text += text
+        follow = self._at_bottom()
+        self._chat_insert(text, ("agent_text",))
+        if follow:
+            self._see_end()
+
+    def _clear_live(self):
+        try:
+            self.chat.configure(state="normal")
+            self.chat.delete("live_start", "end-1c")
+            self.chat.configure(state="disabled")
+        except Exception:
+            pass
+        self._live_text = ""
+
+    def _finish_answer(self, answer, reasoning):
+        self._clear_live()
+        follow = self._at_bottom()
+        if reasoning:
+            reason = reasoning.strip()
+            if len(reason) > 700:
+                reason = reason[:700] + " …"
+            self._chat_insert("— فرایند فکر —\n", ("reason_label",))
+            self._chat_insert(reason + "\n", ("reason",))
+        if answer:
+            self._render_markdown(answer)
+        self._chat_insert("\n\n", ("spacer",))
+        if follow:
+            self._see_end()
+
+    # ------------------------------------------------------------------
+    # conversation flow
+    # ------------------------------------------------------------------
+
+    def send_message(self, text=None):
+        if self.state["busy"]:
+            return
+        if text is None:
+            text = self.entry.get("1.0", "end").strip()
+        text = (text or "").strip()
+        if not text:
+            return
+        self.entry.delete("1.0", "end")
+        self._show_chat()
+        self.append_user(text)
+        self.history.append({"role": "user", "content": text})
+        self.set_busy(True)
+        threading.Thread(target=self._worker, daemon=True).start()
+
+    def _show_chat(self):
+        if self.welcome.winfo_ismapped():
+            self.welcome.pack_forget()
+            self.chatwrap.pack(fill="both", expand=True)
+
+    def _apply_history(self):
+        """Replay a saved conversation into the chat view at startup."""
+        if not self.history:
+            return
+        for msg in self.history:
+            role = msg.get("role")
+            content = (msg.get("content") or "").strip()
+            if not content:
+                continue
+            if role == "user":
+                self.append_user(content)
+            elif role == "assistant":
+                self._write_agent_header()
+                self._render_markdown(content)
+                self._chat_insert("\n\n", ("spacer",))
+        self._see_end()
+
+    def new_chat(self):
+        if self.state["busy"]:
+            return
+        if self.history and not messagebox.askyesno(
+                "گفت‌وگوی جدید", "گفت‌وگوی فعلی از صفحه پاک شود؟ (تاریخچه ذخیره‌شده حذف می‌شود)"):
+            return
+        del self.history[:]
+        save_json("history.json", self.history)
+        self.chat.configure(state="normal")
+        self.chat.delete("1.0", "end")
+        self.chat.configure(state="disabled")
+        self.chatwrap.pack_forget()
+        self.welcome.pack(fill="both", expand=True)
+        self.status_label.configure(text="آماده")
+
+    def set_busy(self, busy):
+        self.state["busy"] = busy
+        if busy:
+            self.state["stop"] = False
+            self.state["t0"] = time.time()
+            self.send_btn.configure(text="توقف ⏹", bg="#B91C1C",
+                                    activebackground="#991B1B",
+                                    command=self.stop_gen)
+            self._need_header = True
+        else:
+            self.state["stop"] = False
+            self.send_btn.configure(text="ارسال ➤", bg=ACCENT2,
+                                    activebackground=_mix(ACCENT2, "#FFFFFF", 0.15),
+                                    command=self._send_cmd)
+            self.status_label.configure(text="آماده")
+            self._status_text("آماده — دستیار هوشمند تو")
+
+    def _status_text(self, text):
+        try:
+            self.header.itemconfig(self.status_item, text=text)
+        except Exception:
+            pass
+
+    def _send_cmd(self):
+        self.send_message()
+
+    def stop_gen(self):
+        self.state["stop"] = True
+        self.status_label.configure(text="در حال توقف…")
+
+    def _worker(self):
+        def on_event(kind, payload):
+            self.events.put((kind, payload))
+        try:
+            answer, reasoning, stopped = self.agent.run(
+                list(self.history), on_event,
+                should_stop=lambda: self.state.get("stop"))
+            self.events.put(("done", (answer, reasoning, stopped)))
+        except Exception as exc:
+            self.events.put(("error", str(exc)))
+
+    def _poll(self):
+        try:
+            while True:
+                kind, payload = self.events.get_nowait()
+                if kind == "delta":
+                    self._append_stream(payload)
+                    self.status_label.configure(text="در حال نوشتن پاسخ…")
+                elif kind == "reason":
+                    if self.state["busy"]:
+                        self.status_label.configure(text="در حال فکر کردن…")
+                elif kind == "tool":
+                    # keep any narration streamed before the tool block
+                    m = TOOL_BLOCK_RE.search(self._live_text)
+                    pre = (self._live_text[:m.start()] if m else self._live_text)
+                    if pre.strip():
+                        self._clear_live()
+                        self._render_markdown(pre.strip())
+                        self._chat_insert("\n", ("spacer",))
+                    else:
+                        self._clear_live()
+                    self._tool_row(payload, done=False)
+                    self.status_label.configure(
+                        text="ابزار: %s" % TOOL_LABELS.get(payload, payload))
+                elif kind == "tool_done":
+                    self._tool_row(payload, done=True)
+                elif kind == "done":
+                    answer, reasoning, stopped = payload
+                    if answer.strip():
+                        self.history.append({"role": "assistant", "content": answer})
+                        save_json("history.json", self.history[-60:])
+                    self._finish_answer(answer, reasoning)
+                    self.set_busy(False)
+                elif kind == "error":
+                    self._clear_live()
+                    self._chat_insert("\n⚠️ خطا: %s\n\n" % payload, ("error",))
+                    self.set_busy(False)
+        except queue.Empty:
+            pass
+        self.root.after(60, self._poll)
+
+    # ------------------------------------------------------------------
+    # animation loop (header wash + avatar ring + busy status)
+    # ------------------------------------------------------------------
+
+    def _tick(self):
+        now = time.time()
+        phase = (now * 42.0) % 360.0
+        # aurora wash
+        cols = getattr(self, "wash_items", None)
+        if cols:
+            n = len(cols)
+            for i, item in enumerate(cols):
+                pos = (i / float(n) + now * 0.05) % 1.0
+                self.header.itemconfig(item, fill=_mix(BG, aurora_color(pos), 0.22))
+        # rotating avatar rings
+        self._ring_angle = (self._ring_angle + 4.0) % 360.0
+        if hasattr(self, "avatar"):
+            for i, item in enumerate(self.avatar["items"]):
+                self.header.itemconfig(
+                    item, start=i * (360.0 / self.avatar["segs"]) + self._ring_angle,
+                    outline=aurora_color((i / float(self.avatar["segs"]) +
+                                          self._ring_angle / 360.0) % 1.0))
+        if self.welcome.winfo_ismapped():
+            self._paint_ring(self.welcome_canvas, self._ring_angle)
+        # busy status
+        if self.state["busy"]:
+            self._dot_phase = (self._dot_phase + 1) % 4
+            dots = "." * self._dot_phase if self._dot_phase else "·"
+            elapsed = int(now - self.state["t0"])
+            try:
+                self.header.itemconfig(self.dot_item, fill=AMBER)
+            except Exception:
+                pass
+            self.status_label.configure(
+                text="در حال کار%s  (%d ثانیه)" % (dots, elapsed))
+        else:
+            try:
+                self.header.itemconfig(self.dot_item, fill=SUCCESS)
+            except Exception:
+                pass
+        self.root.after(80, self._tick)
+
+    # ------------------------------------------------------------------
+    # dialogs & actions
+    # ------------------------------------------------------------------
+
+    def _copy_selection(self):
+        try:
+            text = self.chat.get("sel.first", "sel.last")
+        except Exception:
+            text = ""
+        if not text:
+            self._copy_all()
+            return
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.status_label.configure(text="کپی شد")
+
+    def _copy_all(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.chat.get("1.0", "end"))
+        self.status_label.configure(text="کل گفتگو کپی شد")
+
+    def _dark_dialog(self, title, width, height):
+        win = tk.Toplevel(self.root)
+        win.title(title)
+        win.configure(bg=BG)
+        win.geometry("%dx%d" % (width, height))
+        win.transient(self.root)
+        try:
+            win.attributes("-topmost", False)
+        except Exception:
+            pass
+        return win
+
+    def open_memory(self):
+        win = self._dark_dialog("حافظه بلندمدت ایجنت", 560, 420)
+        tk.Label(win, text="هر واقعیت درباره کاربر در یک خط — بین گفتگوها یادش می‌ماند:",
+                 bg=BG, fg=MUTED, font=(self.font, 9)).pack(anchor="e", padx=12, pady=(10, 4))
+        box = tk.Text(win, bg=INPUT_BG, fg=TEXT, insertbackground=TEXT,
+                      font=(self.font, 10), wrap="word", bd=0, padx=10, pady=8,
+                      highlightthickness=1, highlightbackground=HAIR)
+        box.pack(fill="both", expand=True, padx=12)
+        box.insert("1.0", "\n".join(self.memory))
+
+        row = tk.Frame(win, bg=BG)
+        row.pack(pady=10)
 
         def save_mem():
             facts = [ln.strip() for ln in
                      box.get("1.0", "end").splitlines() if ln.strip()]
-            del memory[:]
-            memory.extend(facts)
-            save_json("memory.json", memory)
+            del self.memory[:]
+            self.memory.extend(facts)
+            save_json("memory.json", self.memory)
+            win.destroy()
+            self.status_label.configure(text="حافظه ذخیره شد (%d مورد)" % len(facts))
+
+        tk.Button(row, text="ذخیره حافظه", command=save_mem, bd=0,
+                  bg=ACCENT2, fg="#FFFFFF", activebackground=_mix(ACCENT2, "#FFFFFF", 0.15),
+                  font=(self.font, 10, "bold"), padx=18, pady=5,
+                  cursor="hand2").pack(side="right", padx=4)
+        tk.Button(row, text="پاک کردن همه", command=lambda: (box.delete("1.0", "end")),
+                  bd=0, bg=PANEL2, fg=DANGER, activebackground=HAIR,
+                  font=(self.font, 9), padx=14, pady=5,
+                  cursor="hand2").pack(side="right", padx=4)
+
+    def open_rename(self):
+        win = self._dark_dialog("نام ایجنت", 380, 160)
+        tk.Label(win, text="ایجنت را چه صدا صدا کند؟", bg=BG, fg=TEXT,
+                 font=(self.font, 10, "bold")).pack(pady=(16, 8))
+        entry = tk.Entry(win, bg=INPUT_BG, fg=TEXT, insertbackground=TEXT,
+                         font=(self.font, 11), bd=0, justify="right",
+                         highlightthickness=1, highlightbackground=HAIR)
+        entry.insert(0, self.settings.get("agent_name") or "آورا")
+        entry.pack(fill="x", padx=24, ipady=6)
+
+        def save_name():
+            name = entry.get().strip()
+            if name:
+                self.settings["agent_name"] = name
+                save_json("settings.json", self.settings)
+                self._build_header_items()
             win.destroy()
 
-        tk.Button(win, text="ذخیره", font=font_main,
-                  command=save_mem).pack(pady=8)
+        entry.bind("<Return>", lambda e: save_name())
+        tk.Button(win, text="ذخیره", command=save_name, bd=0, bg=ACCENT2,
+                  fg="#FFFFFF", font=(self.font, 10, "bold"), padx=20, pady=4,
+                  cursor="hand2").pack(pady=12)
+        entry.focus_set()
 
-    def on_rename():
-        name = simpledialog.askstring(
-            "نام ایجنت", "نام ایجنت چه باشد؟",
-            initialvalue=settings.get("agent_name") or "آورا", parent=root)
-        if name and name.strip():
-            settings["agent_name"] = name.strip()
-            save_json("settings.json", settings)
-            title_var.set(settings["agent_name"])
+    def open_about(self):
+        win = self._dark_dialog("درباره آورا", 480, 380)
+        head = tk.Frame(win, bg=BG)
+        head.pack(pady=(18, 4))
+        av = self._new_canvas_avatar(head, 64, static=True)
+        av.pack()
+        tk.Label(head, text="آورا — Aura v%s" % APP_VERSION, bg=BG, fg=TEXT,
+                 font=(self.font, 13, "bold")).pack(pady=(6, 2))
+        tk.Label(head, text="دستیار هوشمند شخصی تو روی ویندوز", bg=BG, fg=MUTED,
+                 font=(self.font, 9)).pack()
+        body = ("قابلیت‌ها:\n"
+                "• تحقیق زنده در وب با ذکر منابع و خواندن کامل صفحات\n"
+                "• اجرای واقعی پایتون روی همین کامپیوتر + نوشتن و خواندن فایل\n"
+                "• ساخت تصویر با هوش مصنوعی (باز شدن خودکار)\n"
+                "• آب‌وهوای زنده، نرخ ارز، خلاصه ویکی‌پدیا\n"
+                "• حافظه بلندمدت، پاسخ استریم زنده، حالت توقف\n\n"
+                "مغز: سرویس رایگان بدون کلید با پشتیبان خودکار.\n"
+                "داده‌ها در %%APPDATA%%\\%s نگهداری می‌شوند." % APP_NAME)
+        tk.Label(win, text=body, bg=BG, fg=MUTED, font=(self.font, 9),
+                 justify="right").pack(padx=20, pady=8)
+        tk.Button(win, text="بستن", command=win.destroy, bd=0, bg=PANEL2,
+                  fg=TEXT, font=(self.font, 9), padx=18, pady=4,
+                  cursor="hand2").pack(pady=8)
 
-    buttons = tk.Frame(root, bg=bg)
-    buttons.pack(fill="x", padx=12, pady=(0, 6))
-    tk.Button(buttons, text="گفت‌وگوی جدید", font=font_small,
-              command=on_new_chat).pack(side="right", padx=2)
-    tk.Button(buttons, text="حافظه", font=font_small,
-              command=on_memory).pack(side="right", padx=2)
-    tk.Button(buttons, text="نام ایجنت", font=font_small,
-              command=on_rename).pack(side="right", padx=2)
+    def export_chat(self):
+        if not self.history:
+            self.status_label.configure(text="گفتگویی برای خروجی گرفتن نیست")
+            return
+        path = filedialog.asksaveasfilename(
+            title="خروجی گفتگو", defaultextension=".txt",
+            initialfile="aura-chat-%s.txt" % datetime.now().strftime("%Y%m%d-%H%M"),
+            filetypes=[("متن", "*.txt"), ("همه", "*.*")])
+        if not path:
+            return
+        try:
+            name = self.settings.get("agent_name") or "آورا"
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("گفتگو با %s — آورا v%s\n%s\n\n" % (
+                    name, APP_VERSION, datetime.now().strftime("%Y/%m/%d %H:%M")))
+                for msg in self.history:
+                    who = "شما" if msg.get("role") == "user" else name
+                    f.write("[%s]\n%s\n\n" % (who, msg.get("content") or ""))
+            self.status_label.configure(text="خروجی ذخیره شد: %s" % os.path.basename(path))
+        except Exception as exc:
+            messagebox.showerror("خطا", "ذخیره خروجی ممکن نشد: %s" % exc)
 
-    chat = scrolledtext.ScrolledText(
-        root, font=font_main, wrap="word", state="disabled",
-        bg="#FFFFFF", fg="#1C2321", padx=10, pady=8, relief="flat")
-    chat.pack(fill="both", expand=True, padx=12)
-    chat.tag_configure("user_name", foreground=accent,
-                       font=("Tahoma", 10, "bold"), justify="right")
-    chat.tag_configure("user_text", justify="right")
-    chat.tag_configure("agent_name", foreground="#155E75",
-                       font=("Tahoma", 10, "bold"), justify="right")
-    chat.tag_configure("agent_text", justify="right")
-    chat.tag_configure("reasoning", foreground="#9CA3AF",
-                       font=("Tahoma", 9), justify="right")
-    chat.tag_configure("system", foreground="#B45309",
-                       font=font_small, justify="right")
-
-    def append(role, name, text, reasoning=""):
-        chat.configure(state="normal")
-        if role == "user":
-            chat.insert("end", name + "\n", "user_name")
-            chat.insert("end", text + "\n\n", "user_text")
-        elif role == "agent":
-            chat.insert("end", name + "\n", "agent_name")
-            if reasoning:
-                chat.insert("end", reasoning.strip() + "\n", "reasoning")
-            chat.insert("end", text + "\n\n", "agent_text")
-        else:
-            chat.insert("end", text + "\n\n", "system")
-        chat.see("end")
-        chat.configure(state="disabled")
-
-    for msg in history:
-        if msg.get("role") == "user":
-            append("user", "شما", msg.get("content") or "")
-        elif msg.get("role") == "assistant":
-            append("agent", settings["agent_name"], msg.get("content") or "")
-
-    # input row
-    bottom = tk.Frame(root, bg=bg)
-    bottom.pack(fill="x", padx=12, pady=10)
-    entry = tk.Text(bottom, font=font_main, height=3, wrap="word")
-    entry.pack(side="right", fill="x", expand=True)
-    send_btn = tk.Button(bottom, text="ارسال", font=font_main,
-                         bg=accent, fg="white", width=8)
-    send_btn.pack(side="right", padx=(0, 6))
-    attach_btn = tk.Button(bottom, text="پیوست فایل", font=font_small)
-    attach_btn.pack(side="right", padx=(0, 6))
-
-    events = queue.Queue()
-    state = {"busy": False, "t0": 0.0, "stop": False}
-
-    def attach():
-        path = filedialog.askopenfilename(parent=root)
+    def attach_file(self):
+        path = filedialog.askopenfilename(title="پیوست فایل", parent=self.root)
         if not path:
             return
         try:
@@ -587,108 +1420,88 @@ def start_ui():
         except Exception as exc:
             messagebox.showerror("خطا", "خواندن فایل ممکن نشد: %s" % exc)
             return
-        note = "فایل پیوست شد: %s (%d نویسه)" % (
-            os.path.basename(path), len(content))
-        entry.insert("1.0", "[محتوای فایل %s]\n%s\n\n" % (
-            os.path.basename(path), content[:15000]))
-        status_var.set(note)
+        note = "[محتوای فایل %s]\n%s\n\n" % (os.path.basename(path), content[:15000])
+        self.entry.insert("1.0", note)
+        self.status_label.configure(text="فایل پیوست شد: %s" % os.path.basename(path))
 
-    attach_btn.configure(command=attach)
-
-    def stop_gen():
-        state["stop"] = True
-        status_var.set("در حال توقف…")
-
-    def set_busy(busy):
-        state["busy"] = busy
-        if busy:
-            state["stop"] = False
-            state["t0"] = time.time()
-            send_btn.configure(text="توقف", bg="#B91C1C",
-                               command=stop_gen, state="normal")
-            tick_status()
-        else:
-            state["stop"] = False
-            status_var.set("آماده")
-            send_btn.configure(text="ارسال", bg=accent,
-                               command=send, state="normal")
-
-    def tick_status():
-        if not state["busy"]:
-            return
-        elapsed = int(time.time() - state["t0"])
-        status_var.set("در حال فکر کردن… %d ثانیه" % elapsed)
-        root.after(500, tick_status)
-
-    def on_status(kind, payload):
-        if kind == "tool":
-            names = {
-                "web_search": "جستجوی وب",
-                "web_fetch": "خواندن صفحه",
-                "generate_image": "ساخت تصویر",
-                "run_python": "اجرای کد پایتون",
-                "write_file": "ذخیره فایل",
-                "read_file": "خواندن فایل",
-                "get_weather": "آب‌وهوا",
-                "get_exchange_rate": "نرخ ارز",
-                "wikipedia_summary": "ویکی‌پدیا",
-                "remember": "ذخیره در حافظه",
-                "get_time": "ساعت",
-            }
-            events.put(("status", "ابزار: " + names.get(payload, payload)))
-
-    def send():
-        if state["busy"]:
-            return
-        text = entry.get("1.0", "end").strip()
-        if not text:
-            return
-        entry.delete("1.0", "end")
-        append("user", "شما", text)
-        history.append({"role": "user", "content": text})
-        set_busy(True)
-
-        def worker():
-            try:
-                answer, reasoning = agent.run(
-                    list(history), on_status,
-                    should_stop=lambda: state.get("stop"))
-                events.put(("answer", (answer, reasoning)))
-            except Exception as exc:
-                events.put(("error", str(exc)))
-
-        threading.Thread(target=worker, daemon=True).start()
-
-    def poll():
+    def paste_clipboard(self):
         try:
-            while True:
-                kind, payload = events.get_nowait()
-                if kind == "answer":
-                    answer, reasoning = payload
-                    history.append({"role": "assistant", "content": answer})
-                    save_json("history.json", history[-60:])
-                    append("agent", settings["agent_name"], answer, reasoning)
-                    set_busy(False)
-                elif kind == "error":
-                    append("system", "", "خطا: %s" % payload)
-                    set_busy(False)
-                elif kind == "status":
-                    status_var.set(payload)
-        except queue.Empty:
-            pass
-        root.after(120, poll)
+            text = self.root.clipboard_get()
+        except Exception:
+            self.status_label.configure(text="کلیپ‌بورد متنی ندارد")
+            return
+        if text.strip():
+            self.entry.insert("1.0", text.strip() + "\n\n")
+            self.status_label.configure(text="از کلیپ‌بورد درج شد")
 
-    send_btn.configure(command=send)
+
+# --------------------------------------------------------------------------
+# entry point
+# --------------------------------------------------------------------------
+
+def start_ui():
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, scrolledtext  # noqa: F401
+
+    settings = load_json("settings.json", {})
+    if "agent_name" not in settings:
+        settings["agent_name"] = "آورا"
+    memory = load_json("memory.json", [])
+    history = load_json("history.json", [])
+    agent = Agent(settings, memory)
+
+    enable_dpi_awareness()
+    root = tk.Tk()
+
+    # stash imports on the module namespace used by AuraApp
+    globals()["tk"] = tk
+    globals()["messagebox"] = messagebox
+    globals()["filedialog"] = filedialog
+
+    app = AuraApp(root, settings, memory, history, agent)
+
+    # composer (needs tk + app refs, built after everything else)
+    composer = tk.Frame(root, bg=PANEL, highlightthickness=1,
+                        highlightbackground=HAIR)
+    composer.pack(fill="x", side="bottom", padx=10, pady=(2, 8))
+    app.composer = composer
+    app.entry = tk.Text(composer, bg=INPUT_BG, fg=TEXT, insertbackground=TEXT,
+                        font=(app.font, 10), wrap="word", height=3, bd=0,
+                        padx=10, pady=8, highlightthickness=0)
+    app.entry.pack(side="right", fill="both", expand=True, padx=(0, 6),
+                   pady=6)
 
     def on_enter(event):
         if event.state & 0x1:  # Shift+Enter = newline
             return None
-        send()
+        app.send_message()
         return "break"
 
-    entry.bind("<Return>", on_enter)
-    entry.focus_set()
-    poll()
+    app.entry.bind("<Return>", on_enter)
+    app.entry.bind("<FocusIn>",
+                   lambda e: composer.configure(highlightbackground=ACCENT2))
+    app.entry.bind("<FocusOut>",
+                   lambda e: composer.configure(highlightbackground=HAIR))
+    app.entry.focus_set()
+
+    attach_btn = tk.Menubutton(composer, text="پیوست ▾", bd=0, relief="flat",
+                               bg=PANEL, fg=MUTED, font=(app.font, 9),
+                               cursor="hand2", direction="above")
+    attach_menu = tk.Menu(attach_btn, tearoff=0, bg=PANEL, fg=TEXT,
+                          activebackground=PANEL2, activeforeground=TEXT, bd=0,
+                          font=(app.font, 9))
+    attach_menu.add_command(label="فایل متنی/کد", command=app.attach_file)
+    attach_menu.add_command(label="درج از کلیپ‌بورد", command=app.paste_clipboard)
+    attach_btn.configure(menu=attach_menu)
+    attach_btn.pack(side="right", padx=4, pady=6)
+
+    app.send_btn = tk.Button(composer, text="ارسال ➤", bd=0, relief="flat",
+                             bg=ACCENT2, fg="#FFFFFF",
+                             activebackground=_mix(ACCENT2, "#FFFFFF", 0.15),
+                             font=(app.font, 10, "bold"), width=9, pady=6,
+                             cursor="hand2", command=app._send_cmd)
+    app.send_btn.pack(side="left", padx=6, pady=6)
+
     root.mainloop()
 
 

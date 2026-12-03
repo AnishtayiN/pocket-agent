@@ -3,7 +3,7 @@
 **Aura** (formerly Pocket Agent) — an Android AI agent app: a cloud AI model (via API) with real tools on the phone.
 The model thinks; the app acts — research the web, run Python, control the phone, speak and listen, and report back.
 
-## Features (v9.2.0)
+## Features (v9.3.0)
 
 - **Smarter, safer chat**
   - **Camera capture** — shoot a photo straight from the attach menu (OCR and processing stay on-device)
@@ -40,12 +40,21 @@ The model thinks; the app acts — research the web, run Python, control the pho
 - **Provider config is internal** (not shown in the app UI): any OpenAI-compatible endpoint, set in `AiConfig` — the default provider is free and keyless, with an automatic fallback
 - Builds are arm64-v8a only (the Python runtime ships per-ABI)
 
-## Windows edition (v9.2.0)
+## Windows edition (v9.3.0) — a complete UI rewrite
 
 - Same agent on Windows 7–11: tkinter UI, pure standard library, `Aura-Portable` single-file EXE or NSIS installer
+- **A real desktop look, not a toy** — deep-space dark "Aurora" theme with a live animated header: the aurora gradient (cyan→indigo→violet) washes across the title bar while a segmented rotating-ring avatar spins beside the agent name and live status
+- **Live streaming answers** — replies arrive token-by-token (SSE) with a «— فرایند فکر —» reasoning preview, just like the Android app; a stop button replaces Send mid-generation and interrupted answers keep their partial text
+- **Markdown rendering** — headings, bold/italic, inline code, language-labeled code blocks, clickable links, bullets, numbered lists, quotes and horizontal rules
+- **Live tool activity** — every tool call appears in the chat as a row (⏳ running → ✓ done, in Persian) between the streamed narration and the final answer
+- **Empty-state welcome screen** — time-aware Persian greeting, animated avatar ring and 6 one-tap suggestion chips
+- **Conversation management** — saved history replays on startup, new-chat confirm, plain-text export, rename the agent from the toolbar
+- **Long-term memory dialog** — view and delete saved facts; dark-themed dialogs everywhere
+- **Composer** — multi-line input (Enter sends, Shift+Enter newline), attach a text/code file or paste from clipboard, hover states
+- **Right-click menu in the chat** — copy selection / copy all / clear conversation
+- **DPI-aware + font fallback** — crisp on high-DPI displays; Segoe UI on Win8+, Tahoma on Windows 7
 - **Automatic fallback provider + retries** — if the primary AI service is down or capped, the fallback takes over
-- **More keyless tools**: live weather, currency rates & conversion, Wikipedia summaries (alongside web search/fetch, image generation, Python, files and long-term memory)
-- **Stop button** — a long-running task can be interrupted between tool rounds
+- **Keyless tools**: live weather, currency rates & conversion, Wikipedia summaries (alongside web search/fetch, image generation, on-PC Python execution, file read/write and long-term memory)
 
 ## Architecture
 
