@@ -1,6 +1,9 @@
 package com.anishtayin.pocketagent
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.runtime.mutableStateListOf
@@ -57,7 +60,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         if (historyFile.exists()) {
-            messages.addAll(ChatMsg.listFromJson(historyFile.readText()))
+            val loaded = ChatMsg.listFromJson(historyFile.readText())
+            // keep startup fast: only the newest messages come back
+            messages.addAll(loaded.takeLast(MAX_HISTORY_MESSAGES))
         }
         refreshMemory()
     }
@@ -66,8 +71,32 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         val trimmed = text.trim()
         if (trimmed.isBlank() || isBusy.value) return
         messages.add(ChatMsg(role = "user", content = trimmed))
+        if (!isOnline()) {
+            messages.add(
+                ChatMsg(
+                    role = "assistant",
+                    content = "⚠️ به اینترنت دسترسی ندارم. وای‌فای یا اینترنت گوشی را چک کن و دوباره بفرست."
+                )
+            )
+            persist()
+            return
+        }
         persist()
         runAgent()
+    }
+
+    /** Cheap connectivity probe so an offline user gets a clear message
+     *  instead of a cryptic network error from the provider. */
+    private fun isOnline(): Boolean {
+        return try {
+            val cm = getApplication<Application>()
+                .getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = cm.activeNetwork
+            val caps = network?.let { cm.getNetworkCapabilities(it) }
+            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (e: Exception) {
+            true // if the check itself fails, let the request try on its own
+        }
     }
 
     /** Stop button: cancel the in-flight request and the agent loop. */
@@ -120,6 +149,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     runAgent()
                 } else {
                     messages.add(ChatMsg(role = "assistant", content = "⚠️ عکس خوانده نشد. دوباره تلاش کن."))
+                    persist()
                 }
             } finally {
                 isProcessing.value = false
@@ -154,6 +184,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     runAgent()
                 } else {
                     messages.add(ChatMsg(role = "assistant", content = "⚠️ فایل خوانده نشد. دوباره تلاش کن."))
+                    persist()
                 }
             } finally {
                 isProcessing.value = false
@@ -673,11 +704,12 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             put("content", buildSystemPrompt())
         })
         // The provider's context window is 32k tokens (input + answer).
-        // Keep the NEWEST history that fits a safe character budget (~20k
-        // tokens) so long conversations never overflow the window.
+        // Keep the NEWEST history that fits a safe character budget
+        // (see HISTORY_CHAR_BUDGET) so long conversations never overflow
+        // the window even with the system prompt, tool specs and the answer.
         val history = messages.filter { it.role == "user" || it.role == "assistant" }
         val kept = ArrayDeque<ChatMsg>()
-        var budget = 60_000
+        var budget = HISTORY_CHAR_BUDGET
         for (m in history.asReversed()) {
             val size = m.content.length + (m.attachmentNote?.length ?: 0) + 64
             if (kept.isNotEmpty() && size > budget) break
@@ -752,5 +784,16 @@ ${memoryStore.asPromptText()}
         } catch (e: Exception) {
             // history is best-effort
         }
+    }
+
+    private companion object {
+        /** Loaded back into the chat after a restart — older messages are
+         *  dropped to keep startup fast on very long histories. */
+        const val MAX_HISTORY_MESSAGES = 400
+
+        /** Character budget for injected history: keeps the 32k-token
+         *  context window safe with the system prompt, tool specs and the
+         *  answer space (Persian text is roughly 2.5–3 chars per token). */
+        const val HISTORY_CHAR_BUDGET = 42_000
     }
 }

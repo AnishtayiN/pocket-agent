@@ -4,7 +4,9 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -68,6 +70,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
@@ -89,6 +92,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Public
@@ -105,6 +109,7 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TipsAndUpdates
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.WbCloudy
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -427,22 +432,32 @@ private fun ChatScreen(viewModel: AgentViewModel, onOpenSettings: () -> Unit) {
 
     val streaming by viewModel.streamingText
     val itemCount = messages.size + if (busy) 1 else 0
+    // Follow the live answer only while the user is already at the bottom —
+    // if they scroll up to read, auto-scroll politely stops (the jump
+    // button brings them back).
+    val followBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 2
+        }
+    }
     LaunchedEffect(messages.size, busy, processing) {
-        if (itemCount > 0) {
+        if (itemCount > 0 && followBottom) {
             listState.animateScrollToItem(itemCount - 1)
         }
     }
     LaunchedEffect(streaming.length / 90) {
-        if (busy && itemCount > 0) {
+        if (busy && itemCount > 0 && followBottom) {
             listState.scrollToItem(itemCount - 1)
         }
     }
     val showJump by remember { derivedStateOf { listState.canScrollForward && messages.isNotEmpty() } }
     val scope = rememberCoroutineScope()
+    var showClearDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = { HeaderBar(viewModel, onOpenSettings) }
+        topBar = { HeaderBar(viewModel, onOpenSettings, onClearRequest = { showClearDialog = true }) }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -550,6 +565,28 @@ private fun ChatScreen(viewModel: AgentViewModel, onOpenSettings: () -> Unit) {
             InputBar(viewModel = viewModel)
         }
     }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = { Text("پاک کردن گفتگو؟") },
+            text = { Text("کل گفتگوی فعلی برای همیشه حذف می‌شود؛ این کار برگشت‌پذیر نیست.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDialog = false
+                        viewModel.clearChat()
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = p.danger
+                    )
+                ) { Text("پاک کن") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) { Text("انصراف") }
+            }
+        )
+    }
 }
 
 /** Deep-thinking ↔ fast-answer toggle, right above the composer. */
@@ -597,7 +634,11 @@ private fun ThinkingModeChip(viewModel: AgentViewModel) {
 }
 
 @Composable
-private fun HeaderBar(viewModel: AgentViewModel, onOpenSettings: () -> Unit) {
+private fun HeaderBar(
+    viewModel: AgentViewModel,
+    onOpenSettings: () -> Unit,
+    onClearRequest: () -> Unit
+) {
     val p = LocalPalette.current
     val busy by viewModel.isBusy
     val status by viewModel.statusText
@@ -660,7 +701,7 @@ private fun HeaderBar(viewModel: AgentViewModel, onOpenSettings: () -> Unit) {
                         tint = p.muted
                     )
                 }
-                IconButton(onClick = { viewModel.clearChat() }, enabled = !busy) {
+                IconButton(onClick = onClearRequest, enabled = !busy) {
                     Icon(
                         Icons.Filled.Delete,
                         contentDescription = "پاک کردن گفتگو",
@@ -730,6 +771,8 @@ private fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier)
         Suggestion("یه عکس از غروب کرمانشاه بساز", Icons.Filled.Image),
         Suggestion("یه کد پایتون بنویس که عدد اول رو پیدا کنه", Icons.Filled.Code),
         Suggestion("اخبار امروز رو کامل و با منبع بگو", Icons.Filled.Newspaper),
+        Suggestion("قیمت بیت‌کوین الان چنده؟", Icons.Filled.CurrencyBitcoin),
+        Suggestion("خلاصه‌ای از تاریخ ایران باستان بگو", Icons.Filled.MenuBook),
         Suggestion("چراغ‌قوه رو روشن کن", Icons.Filled.FlashlightOn),
         Suggestion("یه تحقیق کامل درباره سیاه‌چاله‌ها بکن", Icons.Filled.Public)
     )
@@ -742,8 +785,15 @@ private fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier)
         Spacer(Modifier.height(18.dp))
         AgentAvatar(size = 104, iconSize = 56)
         Spacer(Modifier.height(22.dp))
+        val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+        val greeting = when (hour) {
+            in 5..11 -> "صبح بخیر!"
+            in 12..16 -> "ظهر بخیر!"
+            in 17..21 -> "عصر بخیر!"
+            else -> "شب بخیر!"
+        }
         Text(
-            text = "سلام! من $name‌ام",
+            text = "$greeting من $name‌ام",
             style = MaterialTheme.typography.headlineLarge.merge(TextStyle(brush = p.accent)),
             fontWeight = FontWeight.ExtraBold
         )
@@ -1229,9 +1279,26 @@ private fun SourcesSection(sources: String) {
 private fun timeLabel(ms: Long): String =
     if (ms > 0) SimpleDateFormat("HH:mm", Locale.US).format(Date(ms)) else ""
 
+/** Decode a chat image scaled down to a sane size — decoding full-
+ *  resolution camera photos on the UI thread janks and wastes memory. */
+private fun decodeChatImage(path: String, maxDim: Int = 1600): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(path, bounds)
+    if (bounds.outWidth <= 0) return null
+    var sample = 1
+    var w = bounds.outWidth
+    var h = bounds.outHeight
+    while (w > maxDim || h > maxDim) {
+        sample *= 2
+        w /= 2
+        h /= 2
+    }
+    return BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+}
+
 @Composable
 private fun AttachedImage(path: String) {
-    val bitmap = remember(path) { BitmapFactory.decodeFile(path) }
+    val bitmap = remember(path) { decodeChatImage(path) }
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
@@ -1566,7 +1633,13 @@ private fun FileCard(path: String) {
     fun fileUri() = FileProvider.getUriForFile(
         context, context.packageName + ".fileprovider", file
     )
-    fun mime() = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+    fun mime() = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        ?: when (ext) {
+            "py", "kt", "kts", "java", "c", "cpp", "h", "hpp", "cs", "go", "rs", "php",
+            "rb", "swift", "sh", "yaml", "yml", "toml", "sql", "dart", "js", "ts",
+            "json", "md", "txt", "log", "csv", "html", "css" -> "text/plain"
+            else -> "*/*"
+        }
     fun openFile() {
         try {
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -1907,6 +1980,28 @@ private fun InputBar(viewModel: AgentViewModel) {
         ActivityResultContracts.OpenDocument()
     ) { uri -> if (uri != null) viewModel.attachDocument(uri) }
 
+    // Camera capture needs no CAMERA permission when we hand the intent a
+    // FileProvider URI to write into.
+    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { ok ->
+        val uri = cameraUri
+        if (ok && uri != null) viewModel.attachImage(uri)
+    }
+
+    fun launchCamera() {
+        try {
+            val dir = File(context.filesDir, "attachments").apply { mkdirs() }
+            val file = File(dir, "camera_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+            cameraUri = uri
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(context, "دوربین در دسترس نیست", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun startListening() {
         viewModel.startVoiceInput(
             onPartial = { input = it },
@@ -1991,6 +2086,14 @@ private fun InputBar(viewModel: AgentViewModel) {
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("عکس با دوربین") },
+                        leadingIcon = { Icon(Icons.Filled.PhotoCamera, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            launchCamera()
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("پیوست عکس") },
                         leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
@@ -2367,8 +2470,16 @@ private fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.TipsAndUpdates, contentDescription = null, tint = p.accent2, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
+                    // the real version, read from the installed package
+                    val versionName = remember {
+                        try {
+                            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+                        } catch (e: Exception) {
+                            ""
+                        }
+                    }
                     Text(
-                        text = "آورا — نسخه ۹٫۰٫۰",
+                        text = "آورا — نسخه $versionName",
                         style = MaterialTheme.typography.bodySmall,
                         color = p.muted
                     )

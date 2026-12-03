@@ -3,7 +3,17 @@
 **Aura** (formerly Pocket Agent) — an Android AI agent app: a cloud AI model (via API) with real tools on the phone.
 The model thinks; the app acts — research the web, run Python, control the phone, speak and listen, and report back.
 
-## Features (v9.0.0)
+## Features (v9.2.0)
+
+- **Smarter, safer chat**
+  - **Camera capture** — shoot a photo straight from the attach menu (OCR and processing stay on-device)
+  - **Confirm before clearing** the chat — the delete button no longer wipes a conversation in one tap
+  - **Smart auto-scroll** — reading an earlier message while the agent streams no longer yanks you to the bottom
+  - **Offline awareness** — a clear "no internet" reply instead of a cryptic provider error
+  - **Resilient page reading** — when the web-extraction service fails, `web_fetch` now falls back to reading the page directly (HTML stripped to text)
+  - **Leaner memory & history** — chat images are decoded at a sane size, history loads capped, and the context budget is safer for very long conversations
+  - **Code files open properly** — `.py`, `.kt`, `.js`… deliver cards now open/share as text instead of failing
+  - **Real version in Settings** (read from the package, no more stale labels) and fresh time-aware greetings + new suggestion chips
 
 - **New brand: آورا (Aura)** — new name, new aurora-gradient adaptive launcher icon (with Android 13+ themed-icon support), gradient wordmark in the header
 - **UI polish** — animated aurora sweep line under the header while the agent works, gradient user bubbles, three staggered bouncing thinking dots, animated gradient progress bar on plan cards, gradient-bordered feature cards and composer (glows while typing/working), personalized composer placeholder
@@ -29,6 +39,13 @@ The model thinks; the app acts — research the web, run Python, control the pho
 - **Device info** — battery (charge, temperature, voltage, health), model, Android version, RAM, storage, current time
 - **Provider config is internal** (not shown in the app UI): any OpenAI-compatible endpoint, set in `AiConfig` — the default provider is free and keyless, with an automatic fallback
 - Builds are arm64-v8a only (the Python runtime ships per-ABI)
+
+## Windows edition (v9.2.0)
+
+- Same agent on Windows 7–11: tkinter UI, pure standard library, `Aura-Portable` single-file EXE or NSIS installer
+- **Automatic fallback provider + retries** — if the primary AI service is down or capped, the fallback takes over
+- **More keyless tools**: live weather, currency rates & conversion, Wikipedia summaries (alongside web search/fetch, image generation, Python, files and long-term memory)
+- **Stop button** — a long-running task can be interrupted between tool rounds
 
 ## Architecture
 

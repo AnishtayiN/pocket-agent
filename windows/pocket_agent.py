@@ -31,6 +31,8 @@ from datetime import datetime
 APP_NAME = "Aura"
 POLLINATIONS_CHAT = "https://text.pollinations.ai/openai"
 POLLINATIONS_MODEL = "openai"
+FALLBACK_CHAT = "https://api.apisfreellm.com/v1"
+FALLBACK_MODEL = "free-ai"
 KEENABLE_SEARCH = "https://api.keenable.ai/v1/search/public"
 KEENABLE_FETCH = "https://api.keenable.ai/v1/fetch/public"
 MAX_TOOL_ROUNDS = 8
@@ -112,7 +114,7 @@ def http_json(url, payload, timeout=HTTP_TIMEOUT):
         data=data,
         headers={
             "Content-Type": "application/json",
-            "User-Agent": "Aura-Windows/9.1",
+            "User-Agent": "Aura-Windows/9.2",
         },
         method="POST",
     )
@@ -122,7 +124,7 @@ def http_json(url, payload, timeout=HTTP_TIMEOUT):
 
 def http_get_bytes(url, timeout=120):
     req = urllib.request.Request(
-        url, headers={"User-Agent": "Aura-Windows/9.1"}
+        url, headers={"User-Agent": "Aura-Windows/9.2"}
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
@@ -251,6 +253,68 @@ def tool_read_file(args):
         return "خطا در خواندن فایل: %s" % exc
 
 
+def tool_get_weather(args):
+    city = (args.get("city") or "").strip()
+    if not city:
+        return "خطا: city خالی است"
+    q = urllib.parse.quote(city)
+    req = urllib.request.Request(
+        "https://wttr.in/%s?format=j1" % q,
+        headers={"User-Agent": "Aura-Windows/9.2"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        root = json.loads(resp.read().decode("utf-8", "replace"))
+    cur = (root.get("current_condition") or [{}])[0]
+    desc = ""
+    if cur.get("lang_fa"):
+        desc = cur["lang_fa"][0].get("value") or ""
+    if not desc:
+        wd = cur.get("weatherDesc") or [{}]
+        desc = wd[0].get("value") or ""
+    today = (root.get("weather") or [{}])[0]
+    return ("آب‌وهوای %s:\nوضعیت: %s\nدما: %s°C (حس واقعی %s°C)\nرطوبت: %s%%\nباد: %s کیلومتر/ساعت\nامروز: کمینه %s و بیشینه %s درجه"
+            % (city, desc, cur.get("temp_C"), cur.get("FeelsLikeC"),
+               cur.get("humidity"), cur.get("windspeedKmph"),
+               today.get("mintempC"), today.get("maxtempC")))
+
+
+def tool_exchange_rate(args):
+    amount = args.get("amount") or 1
+    src = (args.get("from") or "").strip().upper()
+    dst = (args.get("to") or "").strip().upper()
+    if not src or not dst:
+        return "خطا: from و to لازم است"
+    req = urllib.request.Request(
+        "https://open.er-api.com/v6/latest/%s" % src,
+        headers={"User-Agent": "Aura-Windows/9.2"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        root = json.loads(resp.read().decode("utf-8", "replace"))
+    if root.get("result") != "success":
+        return "ارز «%s» شناخته نشد (کد سه‌حرفی مثل USD بده)" % src
+    rates = root.get("rates") or {}
+    if dst not in rates:
+        return "ارز «%s» در فهرست نرخ‌ها نیست" % dst
+    rate = rates[dst]
+    return "نرخ زنده: هر 1 %s = %s %s\nتبدیل: %s %s = %s %s" % (
+        src, rate, dst, amount, src, float(amount) * float(rate), dst)
+
+
+def tool_wikipedia(args):
+    title = (args.get("title") or "").strip()
+    lang = (args.get("lang") or "fa").strip() or "fa"
+    if not title:
+        return "خطا: title خالی است"
+    q = urllib.parse.quote(title.replace(" ", "_"))
+    req = urllib.request.Request(
+        "https://%s.wikipedia.org/api/rest_v1/page/summary/%s" % (lang, q),
+        headers={"User-Agent": "Aura-Windows/9.2"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        root = json.loads(resp.read().decode("utf-8", "replace"))
+    extract = (root.get("extract") or "").strip()
+    if not extract:
+        return "خلاصه‌ای برای «%s» پیدا نشد" % title
+    return ("%s\n%s" % (root.get("title") or title, extract))[:6000]
+
+
 TOOLS = {
     "web_search": tool_web_search,
     "web_fetch": tool_web_fetch,
@@ -258,6 +322,9 @@ TOOLS = {
     "run_python": tool_run_python,
     "write_file": tool_write_file,
     "read_file": tool_read_file,
+    "get_weather": tool_get_weather,
+    "get_exchange_rate": tool_exchange_rate,
+    "wikipedia_summary": tool_wikipedia,
 }
 
 TOOL_BLOCK_RE = re.compile(r"```tool\s*(\{.*?\})\s*```", re.DOTALL)
@@ -281,6 +348,9 @@ def system_prompt(agent_name, memory_facts):
         "برای کدنویسی: کد را اجرا کن، اگر خطا داد اصلاح و دوباره اجرا کن\n"
         "- write_file {name, content}: ذخیره فایل در پوشه کاری\n"
         "- read_file {name}: خواندن فایل از پوشه کاری\n"
+        "- get_weather {city}: آب‌وهوای زنده یک شهر (اسم انگلیسی بده)\n"
+        "- get_exchange_rate {amount, from, to}: نرخ زنده ارز و تبدیل پول\n"
+        "- wikipedia_summary {title, lang}: خلاصه دانشنامه‌ای ویکی‌پدیا\n"
         "- remember {fact}: ذخیره یک واقعیت در حافظه بلندمدت\n"
         "- get_time {}: تاریخ و ساعت فعلی\n"
         "بعد از دیدن نتیجه ابزار، یا ابزار بعدی را صدا بزن یا پاسخ نهایی کامل را بنویس."
@@ -298,24 +368,43 @@ class Agent(object):
         self.memory = memory
 
     def chat_once(self, messages):
-        payload = {
-            "model": POLLINATIONS_MODEL,
-            "messages": messages,
-        }
-        result = http_json(POLLINATIONS_CHAT, payload)
-        choice = (result.get("choices") or [{}])[0]
-        message = choice.get("message") or {}
-        return (message.get("content") or ""), (message.get("reasoning") or "")
+        """One completion: primary provider first, then the keyless fallback;
+        each provider is tried twice with a short pause between attempts
+        (mirrors the Android app's resilience)."""
+        providers = [
+            (POLLINATIONS_CHAT, {"model": POLLINATIONS_MODEL, "messages": messages}),
+            (FALLBACK_CHAT, {"model": FALLBACK_MODEL, "messages": messages, "reasoning": True}),
+        ]
+        last_err = None
+        for url, payload in providers:
+            for attempt in (1, 2):
+                try:
+                    result = http_json(url, payload)
+                    choice = (result.get("choices") or [{}])[0]
+                    message = choice.get("message") or {}
+                    return (message.get("content") or ""), (message.get("reasoning") or "")
+                except Exception as exc:
+                    last_err = exc
+                    if attempt == 1:
+                        time.sleep(2)
+        raise RuntimeError("سرویس هوش مصنوعی پاسخ نداد: %s" % last_err)
 
-    def run(self, history, on_status):
-        """history: list of {role, content} without system. Yields events via
-        on_status(kind, payload). Returns final answer text."""
-        agent_name = self.settings.get("agent_name") or "جیبی"
+    def run(self, history, on_status, should_stop=None):
+        """history: list of {role, content} without system. Reports progress
+        via on_status(kind, payload); when should_stop() turns True the loop
+        stops cleanly between rounds. Returns final answer text."""
+        agent_name = self.settings.get("agent_name") or "آورا"
         messages = [{"role": "system",
                      "content": system_prompt(agent_name, self.memory)}]
         messages += history
         reasoning_all = ""
+        content = ""
         for _round in range(MAX_TOOL_ROUNDS):
+            if should_stop is not None and should_stop():
+                stopped = "⏹ متوقف شد."
+                if content.strip():
+                    stopped += "\n" + content.strip()
+                return stopped, reasoning_all.strip()
             content, reasoning = self.chat_once(messages)
             if reasoning:
                 reasoning_all += reasoning + "\n"
@@ -366,7 +455,7 @@ def start_ui():
 
     settings = load_json("settings.json", {})
     if "agent_name" not in settings:
-        settings["agent_name"] = "جیبی"
+        settings["agent_name"] = "آورا"
     memory = load_json("memory.json", [])
     history = load_json("history.json", [])
     agent = Agent(settings, memory)
@@ -423,7 +512,7 @@ def start_ui():
     def on_rename():
         name = simpledialog.askstring(
             "نام ایجنت", "نام ایجنت چه باشد؟",
-            initialvalue=settings.get("agent_name") or "جیبی", parent=root)
+            initialvalue=settings.get("agent_name") or "آورا", parent=root)
         if name and name.strip():
             settings["agent_name"] = name.strip()
             save_json("settings.json", settings)
@@ -486,7 +575,7 @@ def start_ui():
     attach_btn.pack(side="right", padx=(0, 6))
 
     events = queue.Queue()
-    state = {"busy": False, "t0": 0.0}
+    state = {"busy": False, "t0": 0.0, "stop": False}
 
     def attach():
         path = filedialog.askopenfilename(parent=root)
@@ -506,14 +595,23 @@ def start_ui():
 
     attach_btn.configure(command=attach)
 
+    def stop_gen():
+        state["stop"] = True
+        status_var.set("در حال توقف…")
+
     def set_busy(busy):
         state["busy"] = busy
-        send_btn.configure(state="disabled" if busy else "normal")
         if busy:
+            state["stop"] = False
             state["t0"] = time.time()
+            send_btn.configure(text="توقف", bg="#B91C1C",
+                               command=stop_gen, state="normal")
             tick_status()
         else:
+            state["stop"] = False
             status_var.set("آماده")
+            send_btn.configure(text="ارسال", bg=accent,
+                               command=send, state="normal")
 
     def tick_status():
         if not state["busy"]:
@@ -531,6 +629,9 @@ def start_ui():
                 "run_python": "اجرای کد پایتون",
                 "write_file": "ذخیره فایل",
                 "read_file": "خواندن فایل",
+                "get_weather": "آب‌وهوا",
+                "get_exchange_rate": "نرخ ارز",
+                "wikipedia_summary": "ویکی‌پدیا",
                 "remember": "ذخیره در حافظه",
                 "get_time": "ساعت",
             }
@@ -549,7 +650,9 @@ def start_ui():
 
         def worker():
             try:
-                answer, reasoning = agent.run(list(history), on_status)
+                answer, reasoning = agent.run(
+                    list(history), on_status,
+                    should_stop=lambda: state.get("stop"))
                 events.put(("answer", (answer, reasoning)))
             except Exception as exc:
                 events.put(("error", str(exc)))

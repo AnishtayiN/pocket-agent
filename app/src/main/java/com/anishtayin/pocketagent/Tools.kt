@@ -129,7 +129,14 @@ class ToolExecutor(
                 else -> ToolOutcome("ابزار ناشناخته: $name")
             }
         } catch (e: Exception) {
-            ToolOutcome("خطا در اجرای ابزار $name: ${e.message ?: "نامشخص"}")
+            val raw = e.message ?: "نامشخص"
+            // Missing/invalid arguments arrive as JSONException with an
+            // English message; translate the common case so the model can
+            // understand and fix its own call.
+            val msg = if (raw.startsWith("No value for ")) {
+                "پارامتر لازم داده نشد: " + raw.removePrefix("No value for ")
+            } else raw
+            ToolOutcome("خطا در اجرای ابزار $name: $msg")
         }
     }
 
@@ -322,8 +329,59 @@ class ToolExecutor(
     }
 
     private suspend fun webFetch(url: String): String {
-        val fetched = fetchRaw(url) ?: return "خواندن صفحه ناموفق بود"
-        return "عنوان: ${fetched.first}\n\n${fetched.second}".take(12000)
+        val fetched = try {
+            fetchRaw(url)
+        } catch (e: Exception) {
+            null
+        }
+        if (fetched != null && fetched.second.isNotBlank()) {
+            return "عنوان: ${fetched.first}\n\n${fetched.second}".take(12000)
+        }
+        // The extraction service failed or returned nothing: read the page
+        // directly so a dead service never kills the tool.
+        return directFetch(url) ?: "خواندن صفحه ناموفق بود"
+    }
+
+    /** Direct HTTP read of a page with HTML stripped to plain text — the
+     *  fallback path for [webFetch]. */
+    private suspend fun directFetch(url: String): String? = withContext(Dispatchers.IO) {
+        val clean = url.trim()
+        if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+            return@withContext null
+        }
+        try {
+            val req = Request.Builder()
+                .url(clean)
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) Aura/9.2")
+                .build()
+            http.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val body = resp.body?.string() ?: return@withContext null
+                val text = htmlToText(body)
+                if (text.length < 80) return@withContext null
+                "عنوان: ${resp.request.url.host}\n\n(مستقیم از وب خوانده شد)\n$text".take(12000)
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Minimal HTML → text: drops script/style/comments, keeps line breaks. */
+    private fun htmlToText(html: String): String {
+        var t = html
+            .replace(Regex("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>"), " ")
+            .replace(Regex("(?s)<!--.*?-->"), " ")
+            .replace(Regex("(?i)<br\\s*/?>"), "\n")
+            .replace(Regex("(?i)</(p|div|li|tr|h[1-6]|section|article)>"), "\n")
+        t = t.replace(Regex("<[^>]+>"), " ")
+        val entities = mapOf(
+            "&nbsp;" to " ", "&amp;" to "&", "&lt;" to "<", "&gt;" to ">",
+            "&quot;" to "\"", "&#39;" to "'", "&apos;" to "'"
+        )
+        entities.forEach { (k, v) -> t = t.replace(k, v) }
+        t = t.replace(Regex("[ \\t]+"), " ")
+        t = t.replace(Regex("\n{3,}"), "\n\n")
+        return t.trim()
     }
 
     /** Deep research in ONE call: search wide, then actually read the top
