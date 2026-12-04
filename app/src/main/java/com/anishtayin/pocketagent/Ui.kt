@@ -370,49 +370,11 @@ fun AgentApp(viewModel: AgentViewModel) {
     }
 }
 
-/** Static mini orb for per-message headers — deliberately has no infinite
- *  animation: one per chat row would cost recomposition on every frame. */
+/** Per-message mascot — the same character as everywhere, drawn once
+ *  (no infinite animation: one per chat row must not cost frames). */
 @Composable
 private fun MiniOrb(size: Int, p: PocketPalette) {
-    Box(modifier = Modifier.size(size.dp), contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val r = this.size.minDimension / 2f
-            val c = Offset(this.size.width / 2f, this.size.height / 2f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        _mixColor(p.accent2, Color(0xFFDFF6FF), 0.55f),
-                        p.accent2,
-                        _mixColor(p.accent3, p.bg, 0.30f)
-                    ),
-                    center = Offset(c.x - r * 0.12f, c.y - r * 0.14f),
-                    radius = r * 0.74f
-                ),
-                radius = r * 0.74f, center = c
-            )
-            drawCircle(
-                color = _mixColor(p.accent1, Color.White, 0.72f).copy(alpha = 0.9f),
-                radius = r * 0.16f,
-                center = Offset(c.x - r * 0.36f, c.y - r * 0.40f)
-            )
-            rotate(degrees = 40f, pivot = c) {
-                drawCircle(
-                    brush = Brush.sweepGradient(
-                        listOf(Color.Transparent, p.accent1, p.accent3, Color.Transparent),
-                        center = c
-                    ),
-                    radius = r * 0.95f, center = c,
-                    style = Stroke(width = 1.8.dp.toPx())
-                )
-            }
-        }
-        Icon(
-            Icons.Filled.AutoAwesome,
-            contentDescription = null,
-            modifier = Modifier.size((size * 0.38f).dp),
-            tint = Color.White
-        )
-    }
+    StaticMascot(size.dp, p)
 }
 
 private fun _mixColor(a: Color, b: Color, t: Float): Color = Color(
@@ -662,6 +624,26 @@ private fun HeaderBar(
     val busy by viewModel.isBusy
     val status by viewModel.statusText
     val name by viewModel.agentName
+    // mascot mood in the header: thinking while busy, a short happy hop
+    // right after a job finishes successfully (real state, no fake moods)
+    var hadJob by remember { mutableStateOf(false) }
+    var successPulse by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        if (busy) {
+            hadJob = true
+            successPulse = false
+        } else if (hadJob) {
+            hadJob = false
+            successPulse = true
+            delay(1400)
+            successPulse = false
+        }
+    }
+    val orbMode = when {
+        successPulse -> OrbMode.Success
+        busy -> OrbMode.Thinking
+        else -> OrbMode.Idle
+    }
     val mode by viewModel.themeMode
     val systemDark = isSystemInDarkTheme()
     val darkNow = when (mode) { "dark" -> true; "light" -> false; else -> systemDark }
@@ -694,7 +676,7 @@ private fun HeaderBar(
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AuraOrb(42.dp, if (busy) OrbMode.Thinking else OrbMode.Idle, p)
+            AuraOrb(42.dp, orbMode, p)
                 Spacer(Modifier.width(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -821,7 +803,9 @@ private fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier)
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(18.dp))
-        EnterAnimated { AuraOrb(112.dp, OrbMode.Idle, p, tilt = orbTilt) }
+        EnterAnimated {
+            AuraOrb(112.dp, OrbMode.Idle, p, tilt = orbTilt, onPoke = {})
+        }
         Spacer(Modifier.height(22.dp))
         val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
         val greeting = when (hour) {

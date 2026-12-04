@@ -1,0 +1,22 @@
+"use strict";
+/* پل امن بین رندرر و فرایند اصلی — هیچ ماژول Node در رندرر در دسترس نیست. */
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("aura", {
+  bootstrap: function () { return ipcRenderer.invoke("bootstrap"); },
+  send: function (text) { return ipcRenderer.invoke("send", text); },
+  stop: function () { return ipcRenderer.invoke("stop"); },
+  newChat: function () { return ipcRenderer.invoke("new-chat"); },
+  historyGet: function () { return ipcRenderer.invoke("history-get"); },
+  memoryGet: function () { return ipcRenderer.invoke("memory-get"); },
+  memorySave: function (facts) { return ipcRenderer.invoke("memory-save", facts); },
+  agentRename: function (name) { return ipcRenderer.invoke("agent-rename", name); },
+  exportChat: function () { return ipcRenderer.invoke("export-chat"); },
+  attachFile: function () { return ipcRenderer.invoke("attach-file"); },
+  clipboardRead: function () { return ipcRenderer.invoke("clipboard-read"); },
+  openPath: function (p) { return ipcRenderer.invoke("open-path", p); },
+  dialogMessage: function (opts) { return ipcRenderer.invoke("dialog-message", opts); },
+  onEvent: function (cb) {
+    ipcRenderer.on("aura:event", function (_ev, data) { cb(data.kind, data.payload); });
+  },
+});

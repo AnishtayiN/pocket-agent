@@ -14,3 +14,7 @@
 keystore.properties
 __pycache__/
 *.pyc
+
+# Windows Electron build
+windows_electron/node_modules/
+windows_electron/dist/
