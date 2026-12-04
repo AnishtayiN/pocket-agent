@@ -55,6 +55,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -237,8 +239,9 @@ internal fun AuraOrb(
                     cameraDistance = 20 * density
                 }
         ) {
-            val r = size.minDimension / 2f
-            val c = Offset(size.width / 2f, size.height / 2f)
+            // `this.size` — the Dp parameter `size` shadows DrawScope.size here
+            val r = this.size.minDimension / 2f
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
             // breathing glow halo (level-3 bloom)
             val haloR = r * (1.28f + breathAmp * (0.5f + 0.5f * sin(breath)))
             drawCircle(
