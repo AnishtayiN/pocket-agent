@@ -29,6 +29,7 @@ Data lives in %APPDATA%\\Aura (settings, memory, history, workspace).
 """
 
 import json
+import math
 import os
 import queue
 import re
@@ -41,8 +42,18 @@ import urllib.request
 import webbrowser
 from datetime import datetime
 
+# tkinter at module level (stdlib, always present on Windows) so the
+# AuraButton widget class can subclass tk.Canvas at import time. Guarded so
+# the pure-backend --run-code mode still loads if tkinter is unavailable.
+try:
+    import tkinter as tk
+    import tkinter.ttk as ttk
+except Exception:  # pragma: no cover
+    tk = None
+    ttk = None
+
 APP_NAME = "Aura"
-APP_VERSION = "9.3.0"
+APP_VERSION = "9.4.0"
 POLLINATIONS_CHAT = "https://text.pollinations.ai/openai"
 POLLINATIONS_MODEL = "openai"
 FALLBACK_CHAT = "https://api.apisfreellm.com/v1"
@@ -558,6 +569,20 @@ DANGER = "#F87171"
 AMBER = "#F59E0B"
 LINK = "#8FB3FF"
 
+# v9.4 "depth" system: three elevation levels shared with the Android app.
+# Level 1 = background panels, level 2 = floating cards/bubbles, level 3 =
+# hero elements (the orb, send button, dialogs). Tk has no alpha, so depth
+# is simulated with layered mixes toward the deep background.
+SHADOW_DEEP = "#01030A"
+PILL_BG = "#1C2A4A"                       # tool-row pill (level 2 chip)
+PILL_DONE_BG = "#0C2324"                  # _mix(SUCCESS, BG, 0.88), precomputed
+CARD_EDGE = "#2A3A5E"                     # top-edge highlight of panels
+CODE_FRAME = "#3B4A6B"                    # code-block frame glyphs
+BAR_ACCENT = ACCENT2                      # assistant panel accent bar
+SPINNER_FRAMES = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+WASH_W = 960                              # tileable header gradient strip
+WASH_H = 64
+
 
 def _rgb(hexcolor):
     hexcolor = hexcolor.lstrip("#")
@@ -621,6 +646,146 @@ SUGGESTIONS = [
 # The Aurora UI
 # ==========================================================================
 
+class AuraButton(tk.Canvas):
+    """A pill-shaped gradient-glass button drawn on a Canvas.
+
+    Implements the level-3 depth look: soft glow halo, lighter top edge,
+    hover brightening and a 1px press-in. Provides a small configure()/cget()
+    subset (text, bg, activebackground, command) so it can be swapped for a
+    tk.Button without touching call sites."""
+
+    def __init__(self, master, text="", command=None, bg=ACCENT2,
+                 fg="#FFFFFF", font=None, width=92, height=34, glow=True):
+        self._font = font or ("Segoe UI", 10, "bold")
+        self._cmd = command
+        self._base = bg
+        self._press = _mix(bg, "#000000", 0.30)
+        self._hover = _mix(bg, "#FFFFFF", 0.16)
+        self._fg = fg
+        self._text = text
+        self._glow = glow
+        self._w, self._h = width, height
+        tk.Canvas.__init__(self, master, width=width, height=height,
+                           bg=master.cget("bg") if hasattr(master, "cget") else BG,
+                           highlightthickness=0, bd=0, cursor="hand2")
+        r = height / 2.0
+        pad = 5 if glow else 0
+        # glow halo (level-3 light bloom)
+        if glow:
+            self._halo = self.create_oval(pad - 2, pad - 2, width - pad + 2,
+                                          height - pad + 2, fill="",
+                                          outline=_mix(bg, BG, 0.55), width=2)
+        x0, y0, x1, y1 = pad, pad, width - pad, height - pad
+        self._body = [
+            self.create_oval(x0, y0, x0 + 2 * r, y1, fill=bg, outline=""),
+            self.create_rectangle(x0 + r, y0, x1 - r, y1, fill=bg, outline=""),
+            self.create_oval(x1 - 2 * r, y0, x1, y1, fill=bg, outline=""),
+        ]
+        # top-edge highlight (the "glass light line")
+        self._edge = self.create_line(x0 + r, y0 + 2, x1 - r, y0 + 2,
+                                      fill=_mix(bg, "#FFFFFF", 0.45))
+        self._label = self.create_text(width / 2.0, height / 2.0 + 1,
+                                       text=text, fill=fg, font=self._font)
+        self.bind("<Enter>", self._on_enter, add="+")
+        self.bind("<Leave>", self._on_leave, add="+")
+        self.bind("<ButtonPress-1>", self._on_press, add="+")
+        self.bind("<ButtonRelease-1>", self._on_release, add="+")
+
+    # -- tk.Button-compatible subset -------------------------------------
+    def configure(self, cnf=None, **kw):
+        opts = dict(cnf or {})
+        opts.update(kw)
+        if "text" in opts:
+            self._text = opts.pop("text")
+            self.itemconfig(self._label, text=self._text)
+        if "bg" in opts:
+            self._set_fill(opts.pop("bg"))
+        if "activebackground" in opts:
+            self._press = opts.pop("activebackground")
+        if "command" in opts:
+            self._cmd = opts.pop("command")
+        if "state" in opts:
+            opts.pop("state")
+        if opts:
+            tk.Canvas.configure(self, **opts)
+
+    def config(self, cnf=None, **kw):
+        self.configure(cnf, **kw)
+
+    def cget(self, key):
+        if key == "text":
+            return self._text
+        if key == "bg":
+            return self._base
+        if key == "command":
+            return self._cmd
+        return tk.Canvas.cget(self, key)
+
+    def invoke(self):
+        if self._cmd:
+            self._cmd()
+
+    # -- internals --------------------------------------------------------
+    def _set_fill(self, color):
+        self._base = color
+        self._press = _mix(color, "#000000", 0.30)
+        self._hover = _mix(color, "#FFFFFF", 0.16)
+        for item in self._body:
+            self.itemconfig(item, fill=color)
+        self.itemconfig(self._edge, fill=_mix(color, "#FFFFFF", 0.45))
+        if hasattr(self, "_halo"):
+            self.itemconfig(self._halo, outline=_mix(color, BG, 0.55))
+
+    def _shift(self, dy):
+        for item in self._body + [self._edge, self._label]:
+            self.move(item, 0, dy)
+
+    def _on_enter(self, _e):
+        for item in self._body:
+            self.itemconfig(item, fill=self._hover)
+
+    def _on_leave(self, _e):
+        for item in self._body:
+            self.itemconfig(item, fill=self._base)
+        self._shift(0)
+
+    def _on_press(self, _e):
+        self._shift(1)
+        for item in self._body:
+            self.itemconfig(item, fill=self._press)
+
+    def _on_release(self, _e):
+        self._shift(-1)
+        for item in self._body:
+            self.itemconfig(item, fill=self._hover)
+        if self._cmd:
+            self._cmd()
+
+
+def _wash_tile():
+    """Build the tileable aurora header strip once: a horizontally seamless
+    gradient (mirrored triangle wave) with a vertical depth ramp — darker at
+    the top, a soft light line at the bottom. Baked once into a PhotoImage so
+    the per-tick cost is just moving 3 canvas items instead of recoloring
+    ~120 line items (the v9.3 approach)."""
+    n = WASH_W
+    col_colors = []
+    for x in range(n):
+        u = 1.0 - abs((x / float(n)) * 2.0 - 1.0)     # 0→1→0, tileable
+        base = _mix(BG, aurora_color(u), 0.20)
+        top = _mix(base, SHADOW_DEEP, 0.42)
+        bot = _mix(base, CARD_EDGE, 0.40)
+        rows = []
+        for y in range(WASH_H):
+            t = (y / float(WASH_H - 1)) ** 1.6
+            rows.append(_mix(top, bot, t))
+        col_colors.append(rows)
+    img = tk.PhotoImage(width=n, height=WASH_H)
+    for x in range(n):
+        img.put(" ".join("{%s}" % c for c in col_colors[x]), to=(x, 0))
+    return img
+
+
 class AuraApp(object):
 
     def __init__(self, root, settings, memory, history, agent):
@@ -638,6 +803,11 @@ class AuraApp(object):
         self._live_text = ""
         self._ring_angle = 0.0
         self._dot_phase = 0
+        # v9.4 living-orb + depth state
+        self.orb_mode = "idle"           # idle | busy | writing | error
+        self.orb_error_until = 0.0
+        self._wash_phase = 0.0
+        self._spin = None                # spinner mark name while a tool runs
 
         root.title("آورا — Aura")
         root.geometry("1020x700")
@@ -662,18 +832,30 @@ class AuraApp(object):
         c = self.chat_tags = {}
         f = self.font
         c["user_name"] = dict(foreground=ACCENT2, font=(f, 10, "bold"), justify="right")
+        c["user_edge"] = dict(foreground=_mix(USER_BUB, "#FFFFFF", 0.38),
+                              background=USER_BUB, font=("Consolas", 7),
+                              justify="right", lmargin1=70, lmargin2=70,
+                              rmargin=10)
         c["user_text"] = dict(foreground=TEXT, background=USER_BUB, justify="right",
                               font=(f, 10), lmargin1=70, lmargin2=70, rmargin=10,
-                              spacing1=3, spacing3=3)
+                              spacing1=1, spacing3=3)
         c["user_time"] = dict(foreground=MUTED, font=(f, 8), justify="right")
         c["agent_name"] = dict(foreground=ACCENT3, font=(f, 10, "bold"), justify="right")
         c["agent_time"] = dict(foreground=MUTED, font=(f, 8), justify="right")
+        # assistant panel: a soft floating card (level 2) behind the answer
         c["agent_text"] = dict(foreground=TEXT, justify="right", font=(f, 10),
-                               lmargin1=4, rmargin=4, spacing1=2)
+                               background=PANEL2, lmargin1=14, lmargin2=14,
+                               rmargin=14, spacing1=2, spacing3=1)
+        c["abar"] = dict(foreground=BAR_ACCENT, font=("Consolas", 10, "bold"),
+                         background=PANEL2, justify="right")
         c["reason"] = dict(foreground=MUTED, font=(f, 9), justify="right",
-                           background=PANEL2, lmargin1=8, lmargin2=8, rmargin=8,
-                           spacing1=2)
+                           background=_mix(PANEL2, "#000000", 0.45), lmargin1=14,
+                           lmargin2=14, rmargin=14, spacing1=2)
         c["reason_label"] = dict(foreground=ACCENT1, font=(f, 8, "bold"), justify="right")
+        c["pill"] = dict(foreground=MUTED, background=PILL_BG, font=(f, 9),
+                         justify="right")
+        c["pill_done"] = dict(foreground=SUCCESS, background=PILL_DONE_BG,
+                              font=(f, 9), justify="right")
         c["tool"] = dict(foreground=MUTED, font=(f, 9), justify="right", spacing1=2)
         c["tool_done"] = dict(foreground=SUCCESS, font=(f, 9), justify="right", spacing1=2)
         c["error"] = dict(foreground=DANGER, font=(f, 10, "bold"), justify="right")
@@ -682,7 +864,7 @@ class AuraApp(object):
         c["h3"] = dict(foreground=TEXT, font=(f, 11, "bold"), justify="right", spacing1=6)
         c["bold"] = dict(font=(f, 10, "bold"))
         c["italic"] = dict(font=(f, 10, "italic"))
-        c["icode"] = dict(font=("Consolas", 9), background=PANEL2, foreground="#F0ABFC")
+        c["icode"] = dict(font=("Consolas", 9), background="#1B2440", foreground="#F0ABFC")
         c["code"] = dict(font=("Consolas", 9), background=CODE_BG, foreground=CODE_FG,
                          justify="left", lmargin1=12, lmargin2=12, rmargin=12,
                          spacing1=1, spacing3=1)
@@ -690,34 +872,17 @@ class AuraApp(object):
                              foreground=CODE_LANG, justify="left", lmargin1=12)
         c["bullet"] = dict(foreground=ACCENT2, font=(f, 10, "bold"), justify="right")
         c["spacer"] = dict(font=(f, 4))
+        c["codeframe"] = dict(font=("Consolas", 8), background=CODE_BG,
+                              foreground=CODE_FRAME, justify="left", lmargin1=12)
 
     def _new_canvas_avatar(self, parent, size, static=False):
-        """A gradient-ring avatar drawn on a Canvas. Returns the canvas."""
-        pad = 4
+        """A living orb on its own Canvas (about dialog). Returns the canvas."""
         canvas = tk.Canvas(parent, width=size, height=size, bg=BG, bd=0,
                            highlightthickness=0)
         cx = cy = size / 2.0
-        r_outer = size / 2.0 - pad
-        segs = 24
-        ring_items = []
-        for i in range(segs):
-            start = i * (360.0 / segs)
-            item = canvas.create_arc(
-                cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer,
-                start=start, extent=360.0 / segs + 1.5, style="arc",
-                outline=ACCENT2, width=max(2, size // 26))
-            ring_items.append(item)
-        # inner disc: three concentric fills fake a gradient
-        for frac, color in ((1.0, _mix(ACCENT2, ACCENT3, 0.45)),
-                            (0.78, ACCENT2),
-                            (0.56, _mix(ACCENT2, ACCENT1, 0.35))):
-            r = r_outer * frac
-            canvas.create_oval(cx - r, cy - r, cx + r, cy + r,
-                               fill=color, outline="")
-        canvas.create_text(cx, cy, text="✦", fill="#FFFFFF",
-                           font=(self.font, max(9, int(size / 5)), "bold"))
-        canvas.ring_items = ring_items
-        canvas.ring_cx, canvas.ring_cy, canvas.ring_r = cx, cy, r_outer
+        info = self._new_canvas_avatar_on(canvas, cx, cy, max(20, size - 8))
+        canvas.ring_items = info["items"]
+        canvas.ring_cx, canvas.ring_cy, canvas.ring_r = cx, cy, info["r"]
         if static:
             self._paint_ring(canvas, 0.0)
         return canvas
@@ -733,6 +898,12 @@ class AuraApp(object):
         self.header = tk.Canvas(self.root, height=64, bg=BG, bd=0,
                                 highlightthickness=0)
         self.header.pack(fill="x", side="top")
+        # the tileable aurora strip is baked once (CPU-friendly: per tick we
+        # only shift three canvas items, no recoloring)
+        try:
+            self._wash_img = _wash_tile()
+        except Exception:
+            self._wash_img = None
         self.header.update_idletasks()
         self._build_header_items()
 
@@ -741,13 +912,14 @@ class AuraApp(object):
         c.delete("all")
         w = max(c.winfo_width(), 400)
         h = 64
-        # aurora wash: one vertical line per column, re-colored each tick
-        self.wash_cols = max(90, w // 8)
-        self.wash_items = []
-        for i in range(self.wash_cols):
-            x = i * w / float(self.wash_cols - 1)
-            self.wash_items.append(
-                c.create_line(x, 0, x, h, fill=BG, width=(w / self.wash_cols) + 1.5))
+        # glassy gradient wash: three shifted copies of the baked strip
+        self._wash_items = []
+        if self._wash_img is not None:
+            ph = self._wash_phase % WASH_W
+            for k in range(3):
+                self._wash_items.append(
+                    c.create_image(k * WASH_W - ph, 0, image=self._wash_img,
+                                   anchor="nw"))
         # avatar on the right (RTL start)
         ax = w - 34
         self.avatar = self._new_canvas_avatar_on(c, ax, 32, 44)
@@ -757,14 +929,24 @@ class AuraApp(object):
         self.dot_item = c.create_oval(w - 74, 40, w - 66, 48, fill=SUCCESS, outline="")
         self.status_item = c.create_text(w - 80, 44, text="آماده — دستیار هوشمند تو",
                                          anchor="e", fill=MUTED, font=(self.font, 9))
-        # bottom hairline
+        # bottom light line + hairline (the header "glass edge")
+        c.create_line(0, h - 2, w, h - 2, fill=_mix(CARD_EDGE, BG, 0.35))
         c.create_line(0, h - 1, w, h - 1, fill=HAIR)
         self._header_w = w
 
     def _new_canvas_avatar_on(self, canvas, cx, cy, size):
-        """Draw the avatar directly onto an existing canvas; returns info dict."""
+        """Draw the living orb directly onto an existing canvas.
+
+        The v9.3 flat disc becomes a layered 3D-feeling orb: a pulsing glow
+        halo (level 3), a 5-layer radial "gradient" disc, a specular light
+        spot in the upper-left, the 24-segment orbiting aurora ring, and the
+        spark glyph. Returns the info dict used by _render_orb."""
         r_outer = size / 2.0
         segs = 24
+        # glow halo — radius/color animated by _render_orb
+        halo = canvas.create_oval(cx - r_outer * 1.22, cy - r_outer * 1.22,
+                                  cx + r_outer * 1.22, cy + r_outer * 1.22,
+                                  outline=_mix(ACCENT2, BG, 0.55), width=2)
         ring_items = []
         for i in range(segs):
             start = i * (360.0 / segs)
@@ -773,15 +955,69 @@ class AuraApp(object):
                 start=start, extent=360.0 / segs + 1.5, style="arc",
                 outline=ACCENT2, width=2)
             ring_items.append(item)
-        for frac, color in ((1.0, _mix(ACCENT2, ACCENT3, 0.45)),
-                            (0.76, ACCENT2),
-                            (0.52, _mix(ACCENT2, ACCENT1, 0.35))):
+        # layered radial core: darker rim → bright heart
+        layers = (
+            (1.00, _mix(ACCENT3, BG, 0.30)),
+            (0.84, _mix(ACCENT3, ACCENT2, 0.35)),
+            (0.66, ACCENT2),
+            (0.46, _mix(ACCENT2, ACCENT1, 0.45)),
+            (0.28, _mix(ACCENT2, "#DFF6FF", 0.55)),
+        )
+        for frac, color in layers:
             r = r_outer * frac
             canvas.create_oval(cx - r, cy - r, cx + r, cy + r,
                                fill=color, outline="")
+        # specular highlight, upper-left
+        hr = r_outer * 0.20
+        canvas.create_oval(cx - r_outer * 0.38 - hr, cy - r_outer * 0.40 - hr,
+                           cx - r_outer * 0.38 + hr, cy - r_outer * 0.40 + hr,
+                           fill=_mix(ACCENT1, "#FFFFFF", 0.72), outline="")
         canvas.create_text(cx, cy, text="✦", fill="#FFFFFF",
                            font=(self.font, int(size / 4), "bold"))
-        return {"items": ring_items, "segs": segs}
+        return {"items": ring_items, "segs": segs, "halo": halo,
+                "cx": cx, "cy": cy, "r": r_outer}
+
+    def _render_orb(self, now):
+        """Animate every living orb (header + welcome + dialogs) according to
+        orb_mode: idle breathing, busy fast spin + pulse, writing brighter
+        wave, error red flash. All Canvas ops — cheap."""
+        mode = self.orb_mode
+        if mode == "error" and now > self.orb_error_until:
+            mode = self.orb_mode = "idle"
+        if mode == "idle":
+            speed, pulse, pulse_hz = 2.4, 0.07, 0.42
+        elif mode == "busy":
+            speed, pulse, pulse_hz = 7.0, 0.13, 1.15
+        elif mode == "writing":
+            speed, pulse, pulse_hz = 5.5, 0.16, 1.7
+        else:  # error
+            speed, pulse, pulse_hz = 3.0, 0.20, 2.6
+        self._ring_angle = (self._ring_angle + speed) % 360.0
+        orbs = []
+        if hasattr(self, "avatar"):
+            orbs.append((self.header, self.avatar))
+        wc = getattr(self, "welcome_canvas", None)
+        if wc is not None and self.welcome.winfo_ismapped():
+            orbs.append((wc, wc))
+        for canvas, info in orbs:
+            items = info["items"]
+            segs = info["segs"]
+            cx, cy, r = info["cx"], info["cy"], info["r"]
+            for i, item in enumerate(items):
+                canvas.itemconfig(
+                    item, start=i * (360.0 / segs) + self._ring_angle,
+                    outline=aurora_color((i / float(segs) +
+                                          self._ring_angle / 360.0) % 1.0))
+            halo = info.get("halo")
+            if halo:
+                gr = r * (1.22 + pulse * (0.5 + 0.5 * math.sin(now * pulse_hz * 6.283)))
+                canvas.coords(halo, cx - gr, cy - gr, cx + gr, cy + gr)
+                if mode == "error":
+                    hcol = _mix(DANGER, BG, 0.35 + 0.3 * math.sin(now * 14))
+                else:
+                    hcol = _mix(aurora_color((self._ring_angle / 360.0) % 1.0),
+                                BG, 0.55)
+                canvas.itemconfig(halo, outline=hcol)
 
     def _on_resize(self, event):
         if event.widget is self.root and hasattr(self, "_header_w"):
@@ -806,9 +1042,47 @@ class AuraApp(object):
                           padx=12, pady=4, cursor="hand2",
                           highlightthickness=1, highlightbackground=HAIR)
             b.pack(side="right", padx=(0, 6), pady=(6, 2))
-            b.bind("<Enter>", lambda e, w=b: w.configure(bg=PANEL2))
-            b.bind("<Leave>", lambda e, w=b: w.configure(bg=PANEL))
+            b.bind("<Enter>", lambda e, w=b: w.configure(bg=PANEL2,
+                                                         fg=ACCENT1,
+                                                         highlightbackground=_mix(ACCENT2, BG, 0.4)))
+            b.bind("<Leave>", lambda e, w=b: w.configure(bg=PANEL, fg=TEXT,
+                                                         highlightbackground=HAIR))
+            b.bind("<ButtonPress-1>", lambda e, w=b: w.configure(
+                bg=_mix(PANEL2, "#000000", 0.3)))
+            b.bind("<ButtonRelease-1>", lambda e, w=b: w.configure(bg=PANEL2))
             self._tool_buttons.append(b)
+
+    def _make_scrollbar(self, parent, command):
+        """A slim, theme-colored scrollbar: ttk (clam) when available, plain
+        tk otherwise."""
+        try:
+            ttk = globals()["ttk"]
+            style = ttk.Style(self.root)
+            try:
+                if "clam" in style.theme_names():
+                    style.theme_use("clam")
+            except Exception:
+                pass
+            # arrowless slim layout — just trough + thumb
+            style.layout("Aura.Vertical.TScrollbar", [
+                ("Vertical.Scrollbar.trough", {"children": [
+                    ("Vertical.Scrollbar.thumb",
+                     {"expand": "1", "sticky": "nswe"})],
+                    "sticky": "ns"})])
+            style.configure("Aura.Vertical.TScrollbar",
+                            background=PANEL2, troughcolor=BG,
+                            bordercolor=BG, arrowcolor=MUTED,
+                            lightcolor=PANEL2, darkcolor=PANEL2,
+                            gripcount=0, arrowsize=10)
+            style.map("Aura.Vertical.TScrollbar",
+                      background=[("active", _mix(ACCENT2, BG, 0.55))])
+            return ttk.Scrollbar(parent, command=command,
+                                 style="Aura.Vertical.TScrollbar")
+        except Exception:
+            return tk.Scrollbar(parent, command=command, bg=PANEL,
+                                troughcolor=BG, activebackground=PANEL2,
+                                bd=0, relief="flat", width=8,
+                                elementborderwidth=0)
 
     def _build_body(self):
         body = tk.Frame(self.root, bg=BG)
@@ -846,8 +1120,13 @@ class AuraApp(object):
                           anchor="e", justify="right", wraplength=340,
                           highlightthickness=1, highlightbackground=HAIR)
             b.grid(row=idx // 2, column=idx % 2, padx=6, pady=5, sticky="e")
-            b.bind("<Enter>", lambda e, w=b: w.configure(bg=PANEL2, fg=ACCENT1))
-            b.bind("<Leave>", lambda e, w=b: w.configure(bg=PANEL, fg=TEXT))
+            b.bind("<Enter>", lambda e, w=b: w.configure(bg=PANEL2, fg=ACCENT1,
+                                                         highlightbackground=_mix(ACCENT3, BG, 0.4)))
+            b.bind("<Leave>", lambda e, w=b: w.configure(bg=PANEL, fg=TEXT,
+                                                         highlightbackground=HAIR))
+            b.bind("<ButtonPress-1>", lambda e, w=b: w.configure(
+                bg=_mix(PANEL2, "#000000", 0.3)))
+            b.bind("<ButtonRelease-1>", lambda e, w=b: w.configure(bg=PANEL2))
 
         tk.Label(self.welcome, text="یک پیام بنویس یا یکی از پیشنهادهای بالا را بزن",
                  bg=BG, fg=MUTED, font=(self.font, 8)).pack(pady=(12, 0))
@@ -856,12 +1135,11 @@ class AuraApp(object):
         chatwrap = tk.Frame(body, bg=BG)
         self.chat = tk.Text(chatwrap, bg=BG, fg=TEXT, wrap="word", bd=0,
                             highlightthickness=0, padx=14, pady=10,
-                            insertbackground=TEXT, selectbackground=PANEL2,
+                            insertbackground=TEXT,
+                            selectbackground=_mix(ACCENT2, BG, 0.45),
+                            selectforeground="#FFFFFF",
                             state="disabled", cursor="arrow")
-        scroll = tk.Scrollbar(chatwrap, command=self.chat.yview, bg=PANEL,
-                              troughcolor=BG, activebackground=PANEL2,
-                              bd=0, relief="flat", width=10,
-                              elementborderwidth=0)
+        scroll = self._make_scrollbar(chatwrap, self.chat.yview)
         self.chat.configure(yscrollcommand=scroll.set)
         scroll.pack(side="left", fill="y")
         self.chat.pack(side="right", fill="both", expand=True)
@@ -982,16 +1260,18 @@ class AuraApp(object):
                     in_code = True
                     lang = stripped[3:].strip()
                     self._chat_insert("\n", ())
+                    # framed card: rounded-feel title bar ╭─ lang ─…╮
+                    self._chat_insert("╭─ ", ("codeframe",))
                     if lang:
-                        self._chat_insert(lang + "\n", ("codelang",))
-                    # keep the fence visually attached to its body
+                        self._chat_insert(lang + " ", ("codelang",))
+                    self._chat_insert("─" * 22 + "╮\n", ("codeframe",))
                 else:
                     in_code = False
-                    self._chat_insert("\n", ())
+                    self._chat_insert("╰" + "─" * 26 + "╯\n", ("codeframe",))
                 i += 1
                 continue
             if in_code:
-                self._chat_insert(line + "\n", ("code",))
+                self._chat_insert("│ " + line + "\n", ("code",))
                 i += 1
                 continue
             if not stripped:
@@ -1021,10 +1301,13 @@ class AuraApp(object):
             self._chat_insert("\n", ())
             i += 1
         if in_code:
-            self._chat_insert("\n", ())
+            self._chat_insert("╰" + "─" * 26 + "╯\n", ("codeframe",))
 
     def _write_agent_header(self):
         self._chat_insert("\n", ("spacer",))
+        # accent bar marks the start of the assistant panel (RTL: bar sits
+        # at the reading start edge, mirrored blockquote style)
+        self._chat_insert("▌ ", ("abar",))
         self._chat_insert("%s " % (self.settings.get("agent_name") or "آورا"),
                           ("agent_name",))
         self._chat_insert(self._stamp() + "\n", ("agent_time",))
@@ -1034,6 +1317,8 @@ class AuraApp(object):
         self._chat_insert("\n", ("spacer",))
         self._chat_insert("شما ", ("user_name",))
         self._chat_insert(self._stamp() + "\n", ("user_time",))
+        # a lighter rule over the bubble = the "top glass edge" of the card
+        self._chat_insert("─" * 26 + "\n", ("user_edge",))
         self._chat_insert(text + "\n", ("user_text",))
         if follow:
             self._see_end()
@@ -1042,23 +1327,45 @@ class AuraApp(object):
         label = TOOL_LABELS.get(name, name)
         follow = self._at_bottom()
         if done:
-            # replace the running row (from tool_start mark) with a done row
+            # replace the running pill (from tool_start mark) with a done pill
             try:
                 self.chat.configure(state="normal")
                 self.chat.delete("tool_start", "end-1c")
-                self.chat.insert("end", "✓ %s\n" % label, ("tool_done",))
+                self.chat.insert("end", "  ✓ %s  \n" % label, ("pill_done",))
+                # keep the live region strictly after the done pill
+                self.chat.mark_set("live_start", "end-1c")
                 self.chat.configure(state="disabled")
             except Exception:
                 pass
+            self._spin = None
         else:
             self.chat.mark_set("tool_start", "end-1c")
             self.chat.mark_gravity("tool_start", "left")
-            self._chat_insert("⏳ %s…\n" % label, ("tool",))
+            self._chat_insert("  ", ("pill",))
+            self.chat.mark_set("spin_mark", "end-1c")
+            self.chat.mark_gravity("spin_mark", "left")
+            self._spin = {"frame": 0, "label": label}
+            self._chat_insert(SPINNER_FRAMES[0] + " %s…  " % label, ("pill",))
+            self._chat_insert("\n", ())
             # streaming resumes after the tool row: restart the live region here
             self.chat.mark_set("live_start", "end-1c")
             self._live_text = ""
         if follow:
             self._see_end()
+
+    def _advance_spinner(self):
+        """Animate the braille spinner inside the running tool pill."""
+        if not self._spin or not self.state["busy"]:
+            return
+        self._spin["frame"] = (self._spin["frame"] + 1) % len(SPINNER_FRAMES)
+        try:
+            self.chat.configure(state="normal")
+            self.chat.delete("spin_mark", "spin_mark+1c")
+            self.chat.insert("spin_mark", SPINNER_FRAMES[self._spin["frame"]],
+                             ("pill",))
+            self.chat.configure(state="disabled")
+        except Exception:
+            self._spin = None
 
     def _append_stream(self, text):
         if self._need_header:
@@ -1158,12 +1465,15 @@ class AuraApp(object):
         if busy:
             self.state["stop"] = False
             self.state["t0"] = time.time()
+            self.orb_mode = "busy"
             self.send_btn.configure(text="توقف ⏹", bg="#B91C1C",
                                     activebackground="#991B1B",
                                     command=self.stop_gen)
             self._need_header = True
         else:
             self.state["stop"] = False
+            self.orb_mode = "idle"
+            self._spin = None
             self.send_btn.configure(text="ارسال ➤", bg=ACCENT2,
                                     activebackground=_mix(ACCENT2, "#FFFFFF", 0.15),
                                     command=self._send_cmd)
@@ -1200,6 +1510,7 @@ class AuraApp(object):
                 kind, payload = self.events.get_nowait()
                 if kind == "delta":
                     self._append_stream(payload)
+                    self.orb_mode = "writing"
                     self.status_label.configure(text="در حال نوشتن پاسخ…")
                 elif kind == "reason":
                     if self.state["busy"]:
@@ -1229,35 +1540,32 @@ class AuraApp(object):
                 elif kind == "error":
                     self._clear_live()
                     self._chat_insert("\n⚠️ خطا: %s\n\n" % payload, ("error",))
+                    self.orb_mode = "error"
+                    self.orb_error_until = time.time() + 1.4
                     self.set_busy(False)
         except queue.Empty:
             pass
         self.root.after(60, self._poll)
 
     # ------------------------------------------------------------------
-    # animation loop (header wash + avatar ring + busy status)
+    # animation loop (header wash + living orbs + spinner + busy status)
     # ------------------------------------------------------------------
 
     def _tick(self):
         now = time.time()
-        phase = (now * 42.0) % 360.0
-        # aurora wash
-        cols = getattr(self, "wash_items", None)
-        if cols:
-            n = len(cols)
-            for i, item in enumerate(cols):
-                pos = (i / float(n) + now * 0.05) % 1.0
-                self.header.itemconfig(item, fill=_mix(BG, aurora_color(pos), 0.22))
-        # rotating avatar rings
-        self._ring_angle = (self._ring_angle + 4.0) % 360.0
-        if hasattr(self, "avatar"):
-            for i, item in enumerate(self.avatar["items"]):
-                self.header.itemconfig(
-                    item, start=i * (360.0 / self.avatar["segs"]) + self._ring_angle,
-                    outline=aurora_color((i / float(self.avatar["segs"]) +
-                                          self._ring_angle / 360.0) % 1.0))
-        if self.welcome.winfo_ismapped():
-            self._paint_ring(self.welcome_canvas, self._ring_angle)
+        # aurora wash: shift the baked strip instead of recoloring columns
+        if self._wash_items and self._wash_img is not None:
+            self._wash_phase = (self._wash_phase + 1.1) % WASH_W
+            ph = self._wash_phase
+            for k, item in enumerate(self._wash_items):
+                self.header.coords(item, k * WASH_W - ph, 0)
+        # living orbs (header + welcome): mode-driven breathing/spin/glow
+        try:
+            self._render_orb(now)
+        except Exception:
+            pass
+        # running tool pill spinner
+        self._advance_spinner()
         # busy status
         if self.state["busy"]:
             self._dot_phase = (self._dot_phase + 1) % 4
@@ -1303,11 +1611,31 @@ class AuraApp(object):
         win.configure(bg=BG)
         win.geometry("%dx%d" % (width, height))
         win.transient(self.root)
+        # depth frame: a dark "shadow" border + faint accent inner line
+        win.configure(highlightthickness=7,
+                      highlightbackground=_mix(BG, "#000000", 0.65),
+                      highlightcolor=_mix(ACCENT2, BG, 0.55))
+        # gradient-ish title strip (three stacked bands) + accent rule
+        strip = tk.Frame(win, bg=PANEL, height=26)
+        strip.pack(fill="x", side="top")
+        for i, mixt in enumerate((0.72, 0.5, 0.3)):
+            tk.Frame(strip, bg=_mix(PANEL, ACCENT2, mixt * 0.14),
+                     height=8).pack(fill="x", side="top")
+        tk.Frame(win, bg=_mix(ACCENT2, PANEL, 0.45), height=1).pack(fill="x")
         try:
             win.attributes("-topmost", False)
         except Exception:
             pass
         return win
+
+    def _glass_button(self, parent, text, cmd, accent=False):
+        """Level-2 pill button used inside dialogs."""
+        color = ACCENT2 if accent else PANEL2
+        fg = "#FFFFFF" if accent else TEXT
+        b = AuraButton(parent, text=text, command=cmd, bg=color, fg=fg,
+                       font=(self.font, 9, "bold"), width=96, height=30,
+                       glow=accent)
+        return b
 
     def open_memory(self):
         win = self._dark_dialog("حافظه بلندمدت ایجنت", 560, 420)
@@ -1331,14 +1659,11 @@ class AuraApp(object):
             win.destroy()
             self.status_label.configure(text="حافظه ذخیره شد (%d مورد)" % len(facts))
 
-        tk.Button(row, text="ذخیره حافظه", command=save_mem, bd=0,
-                  bg=ACCENT2, fg="#FFFFFF", activebackground=_mix(ACCENT2, "#FFFFFF", 0.15),
-                  font=(self.font, 10, "bold"), padx=18, pady=5,
-                  cursor="hand2").pack(side="right", padx=4)
-        tk.Button(row, text="پاک کردن همه", command=lambda: (box.delete("1.0", "end")),
-                  bd=0, bg=PANEL2, fg=DANGER, activebackground=HAIR,
-                  font=(self.font, 9), padx=14, pady=5,
-                  cursor="hand2").pack(side="right", padx=4)
+        self._glass_button(row, "ذخیره حافظه", save_mem,
+                           accent=True).pack(side="right", padx=4)
+        self._glass_button(row, "پاک کردن همه",
+                           lambda: box.delete("1.0", "end")).pack(
+            side="right", padx=4)
 
     def open_rename(self):
         win = self._dark_dialog("نام ایجنت", 380, 160)
@@ -1359,9 +1684,7 @@ class AuraApp(object):
             win.destroy()
 
         entry.bind("<Return>", lambda e: save_name())
-        tk.Button(win, text="ذخیره", command=save_name, bd=0, bg=ACCENT2,
-                  fg="#FFFFFF", font=(self.font, 10, "bold"), padx=20, pady=4,
-                  cursor="hand2").pack(pady=12)
+        self._glass_button(win, "ذخیره", save_name, accent=True).pack(pady=12)
         entry.focus_set()
 
     def open_about(self):
@@ -1384,9 +1707,7 @@ class AuraApp(object):
                 "داده‌ها در %%APPDATA%%\\%s نگهداری می‌شوند." % APP_NAME)
         tk.Label(win, text=body, bg=BG, fg=MUTED, font=(self.font, 9),
                  justify="right").pack(padx=20, pady=8)
-        tk.Button(win, text="بستن", command=win.destroy, bd=0, bg=PANEL2,
-                  fg=TEXT, font=(self.font, 9), padx=18, pady=4,
-                  cursor="hand2").pack(pady=8)
+        self._glass_button(win, "بستن", win.destroy).pack(pady=8)
 
     def export_chat(self):
         if not self.history:
@@ -1439,8 +1760,80 @@ class AuraApp(object):
 # entry point
 # --------------------------------------------------------------------------
 
+def _show_splash(root, font):
+    """A light splash: the orb breathing once, the name, then gone (~1s).
+    Non-blocking and never in the user's way."""
+    try:
+        sw, sh = 300, 300
+        win = tk.Toplevel(root)
+        win.overrideredirect(True)
+        win.configure(bg=BG, highlightthickness=2,
+                      highlightbackground=_mix(ACCENT2, BG, 0.5))
+        try:
+            w = root.winfo_screenwidth()
+            h = root.winfo_screenheight()
+            win.geometry("%dx%d+%d+%d" % (sw, sh, (w - sw) // 2, (h - sh) // 2 - 40))
+        except Exception:
+            win.geometry("%dx%d" % (sw, sh))
+        cv = tk.Canvas(win, width=sw, height=170, bg=BG, bd=0,
+                       highlightthickness=0)
+        cv.pack()
+
+        # draw the orb with the same layering as AuraApp's, but standalone
+        r_outer = 46.0
+        cx = cy = sw / 2.0
+        halo = cv.create_oval(cx - r_outer * 1.22, cy - r_outer * 1.22,
+                              cx + r_outer * 1.22, cy + r_outer * 1.22,
+                              outline=_mix(ACCENT2, BG, 0.55), width=2)
+        segs = 24
+        ring = [cv.create_arc(cx - r_outer, cy - r_outer, cx + r_outer,
+                              cy + r_outer, start=i * (360.0 / segs),
+                              extent=360.0 / segs + 1.5, style="arc",
+                              outline=ACCENT2, width=2)
+                for i in range(segs)]
+        for frac, color in ((1.00, _mix(ACCENT3, BG, 0.30)),
+                            (0.84, _mix(ACCENT3, ACCENT2, 0.35)),
+                            (0.66, ACCENT2),
+                            (0.46, _mix(ACCENT2, ACCENT1, 0.45)),
+                            (0.28, _mix(ACCENT2, "#DFF6FF", 0.55))):
+            r = r_outer * frac
+            cv.create_oval(cx - r, cy - r, cx + r, cy + r, fill=color,
+                           outline="")
+        hr = r_outer * 0.20
+        cv.create_oval(cx - r_outer * 0.38 - hr, cy - r_outer * 0.40 - hr,
+                       cx - r_outer * 0.38 + hr, cy - r_outer * 0.40 + hr,
+                       fill=_mix(ACCENT1, "#FFFFFF", 0.72), outline="")
+        cv.create_text(cx, cy, text="✦", fill="#FFFFFF",
+                       font=(font, 18, "bold"))
+        tk.Label(win, text="آورا", bg=BG, fg=ACCENT3,
+                 font=(font, 22, "bold")).pack()
+        tk.Label(win, text="دستیار هوشمند شخصی تو", bg=BG, fg=MUTED,
+                 font=(font, 9)).pack(pady=(2, 12))
+        # a short breathing animation, then the real window takes over
+        angle = [0.0]
+
+        def beat():
+            if not win.winfo_exists():
+                return
+            angle[0] = (angle[0] + 4.0) % 360.0
+            for i, item in enumerate(ring):
+                cv.itemconfig(
+                    item, start=i * (360.0 / segs) + angle[0],
+                    outline=aurora_color(
+                        (i / float(segs) + angle[0] / 360.0) % 1.0))
+            gr = r_outer * (1.22 + 0.10 * (0.5 + 0.5 * math.sin(time.time() * 3.2)))
+            cv.coords(halo, cx - gr, cy - gr, cx + gr, cy + gr)
+            win.after(60, beat)
+
+        beat()
+        return win
+    except Exception:
+        return None
+
+
 def start_ui():
     import tkinter as tk
+    import tkinter.ttk as ttk
     from tkinter import filedialog, messagebox, scrolledtext  # noqa: F401
 
     settings = load_json("settings.json", {})
@@ -1452,11 +1845,15 @@ def start_ui():
 
     enable_dpi_awareness()
     root = tk.Tk()
+    root.withdraw()
 
     # stash imports on the module namespace used by AuraApp
     globals()["tk"] = tk
+    globals()["ttk"] = ttk
     globals()["messagebox"] = messagebox
     globals()["filedialog"] = filedialog
+
+    splash = _show_splash(root, ui_font_family())
 
     app = AuraApp(root, settings, memory, history, agent)
 
@@ -1467,7 +1864,9 @@ def start_ui():
     app.composer = composer
     app.entry = tk.Text(composer, bg=INPUT_BG, fg=TEXT, insertbackground=TEXT,
                         font=(app.font, 10), wrap="word", height=3, bd=0,
-                        padx=10, pady=8, highlightthickness=0)
+                        padx=10, pady=8, highlightthickness=0,
+                        selectbackground=_mix(ACCENT2, BG, 0.45),
+                        selectforeground="#FFFFFF")
     app.entry.pack(side="right", fill="both", expand=True, padx=(0, 6),
                    pady=6)
 
@@ -1478,10 +1877,10 @@ def start_ui():
         return "break"
 
     app.entry.bind("<Return>", on_enter)
-    app.entry.bind("<FocusIn>",
-                   lambda e: composer.configure(highlightbackground=ACCENT2))
-    app.entry.bind("<FocusOut>",
-                   lambda e: composer.configure(highlightbackground=HAIR))
+    app.entry.bind("<FocusIn>", lambda e: composer.configure(
+        highlightbackground=ACCENT2, highlightthickness=2))
+    app.entry.bind("<FocusOut>", lambda e: composer.configure(
+        highlightbackground=HAIR, highlightthickness=1))
     app.entry.focus_set()
 
     attach_btn = tk.Menubutton(composer, text="پیوست ▾", bd=0, relief="flat",
@@ -1495,12 +1894,15 @@ def start_ui():
     attach_btn.configure(menu=attach_menu)
     attach_btn.pack(side="right", padx=4, pady=6)
 
-    app.send_btn = tk.Button(composer, text="ارسال ➤", bd=0, relief="flat",
-                             bg=ACCENT2, fg="#FFFFFF",
-                             activebackground=_mix(ACCENT2, "#FFFFFF", 0.15),
-                             font=(app.font, 10, "bold"), width=9, pady=6,
-                             cursor="hand2", command=app._send_cmd)
+    app.send_btn = AuraButton(composer, text="ارسال ➤", command=app._send_cmd,
+                              bg=ACCENT2, fg="#FFFFFF",
+                              font=(app.font, 10, "bold"), width=96, height=36)
     app.send_btn.pack(side="left", padx=6, pady=6)
+
+    # reveal the real window, then retire the splash
+    root.after(950, root.deiconify)
+    if splash is not None:
+        root.after(1250, splash.destroy)
 
     root.mainloop()
 

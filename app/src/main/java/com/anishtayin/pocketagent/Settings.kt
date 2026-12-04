@@ -43,6 +43,11 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("thinking_mode", true)
         set(value) = prefs.edit().putBoolean("thinking_mode", value).apply()
 
+    /** First-run onboarding shown once (v9.4). */
+    var onboarded: Boolean
+        get() = prefs.getBoolean("onboarded", false)
+        set(value) = prefs.edit().putBoolean("onboarded", value).apply()
+
     companion object {
         const val DEFAULT_AGENT_NAME = "آورا"
     }

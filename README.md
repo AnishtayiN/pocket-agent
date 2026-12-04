@@ -3,9 +3,21 @@
 **Aura** (formerly Pocket Agent) — an Android AI agent app: a cloud AI model (via API) with real tools on the phone.
 The model thinks; the app acts — research the web, run Python, control the phone, speak and listen, and report back.
 
-## Features (v9.3.0)
+## Features (v9.4.0)
 
-- **Smarter, safer chat**
+- **3D glass redesign — both editions**
+  - **Living orb avatar** — a layered sphere (radial core, specular light, breathing glow, two 3D orbit rings) that reacts to the agent's state: idle breathing, fast spin while thinking, sound waves while listening, gentle pulse while speaking, red flash on error
+  - **Three-level depth scale** — background panels, floating cards (soft shadow + gradient hairline border), and hero elements with an aurora bloom, applied consistently across both UIs
+  - **Android — full-screen voice mode** — when listening or reading aloud, a glass overlay takes over: centered orb with live sound waves, the words being heard, and one big stop button
+  - **Android — splash + first-run onboarding** — orb splash on launch, then a 3-page tour (meet the agent, real abilities, long-term memory note), shown once
+  - **Android — glassy bubbles & cards** — user bubbles with a real shadow, edge highlight and a tail; assistant answers on a soft glass panel; tool/plan/file/source cards float (entrance-spring, staggered) with a glowing plan progress bar
+  - **Android — springy micro-interactions** — bouncy press on buttons/chips, gradient shimmer on the status text, sliding thinking-mode chip, header shadow on scroll, composer glow on focus, gentle 3D tilt on the orb and feature cards, glass dialogs, carded Settings with accent switches
+  - **Windows — living orb + splash** — layered orb with halo and orbit ring in the header and welcome screen, plus a lightweight orb splash on startup
+  - **Windows — depth in the chat** — two-layer gradient user bubble with a light edge, aurora-edged assistant panel, pill tool rows with an animated braille spinner, rounded-corner framed code blocks (╭╮╰╯)
+  - **Windows — glassy buttons & dialogs** — gradient buttons with hover/press states, dialogs with a shadow frame and gradient title bar, themed slim scrollbar
+  - **Performance** — no heavy blur, no new dependencies; the Windows header wash is a cached tile (low CPU); animations are spring/tween and stay at 60 fps on mid-range phones
+
+- **Smarter, safer chat (v9.3)**
   - **Camera capture** — shoot a photo straight from the attach menu (OCR and processing stay on-device)
   - **Confirm before clearing** the chat — the delete button no longer wipes a conversation in one tap
   - **Smart auto-scroll** — reading an earlier message while the agent streams no longer yanks you to the bottom
@@ -40,7 +52,7 @@ The model thinks; the app acts — research the web, run Python, control the pho
 - **Provider config is internal** (not shown in the app UI): any OpenAI-compatible endpoint, set in `AiConfig` — the default provider is free and keyless, with an automatic fallback
 - Builds are arm64-v8a only (the Python runtime ships per-ABI)
 
-## Windows edition (v9.3.0) — a complete UI rewrite
+## Windows edition (v9.4.0) — a living 3D glass UI
 
 - Same agent on Windows 7–11: tkinter UI, pure standard library, `Aura-Portable` single-file EXE or NSIS installer
 - **A real desktop look, not a toy** — deep-space dark "Aurora" theme with a live animated header: the aurora gradient (cyan→indigo→violet) washes across the title bar while a segmented rotating-ring avatar spins beside the agent name and live status

@@ -12,6 +12,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,6 +48,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     val autoSpeak = mutableStateOf(settings.autoSpeak)
     val thinkingMode = mutableStateOf(settings.thinkingMode)
     val isListening = mutableStateOf(false)
+    /** v9.4 UI state: TTS activity + the words currently heard from the mic. */
+    val isSpeaking = mutableStateOf(false)
+    val heardText = mutableStateOf("")
 
     /** Live streaming state for the in-flight answer. */
     val streamingText = mutableStateOf("")
@@ -275,9 +279,21 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun speakText(text: String): Boolean {
         if (voice.isSpeaking) {
             voice.stopSpeaking()
+            isSpeaking.value = false
             return true
         }
-        return voice.speak(text)
+        val ok = voice.speak(text)
+        if (ok) watchSpeaking()
+        return ok
+    }
+
+    /** Track TTS so the voice overlay can react to it (v9.4). */
+    private fun watchSpeaking() {
+        isSpeaking.value = true
+        viewModelScope.launch {
+            while (voice.isSpeaking) delay(150)
+            isSpeaking.value = false
+        }
     }
 
     /** Mic button: stream live transcription into the composer. */
@@ -292,10 +308,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
         voice.stopSpeaking()
         val ok = voice.listen(
-            onPartial = onPartial,
-            onResult = onFinal,
+            onPartial = { heardText.value = it; onPartial(it) },
+            onResult = { onFinal(it) },
             onDone = { err ->
                 isListening.value = false
+                heardText.value = ""
                 if (err != null) onError(err)
             }
         )
@@ -305,6 +322,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     fun stopVoiceInput() {
         voice.stopListening()
         isListening.value = false
+        heardText.value = ""
     }
 
     override fun onCleared() {
@@ -423,7 +441,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                             reasoning = state.reasoning
                         )
                     )
-                    if (settings.autoSpeak) voice.speak(finalAnswer)
+                    if (settings.autoSpeak) {
+                        if (voice.speak(finalAnswer)) watchSpeaking()
+                    }
                 } else if (!stopRequested) {
                     messages.add(ChatMsg(role = "assistant", content = "کار طولانی شد و متوقفش کردم. ساده‌تر بپرس یا دوباره تلاش کن."))
                 }

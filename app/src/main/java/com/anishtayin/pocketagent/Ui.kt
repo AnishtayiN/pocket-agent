@@ -12,9 +12,11 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -24,12 +26,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +47,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -122,6 +129,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -143,9 +151,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -173,6 +183,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowInsetsControllerCompat
@@ -190,7 +201,7 @@ import kotlin.math.sin
 /* "Aurora" design language: a deep-space dark theme and a cool porcelain
  * light theme, one cyan→indigo→violet aurora accent, drifting ambient orbs,
  * glassy surfaces and hairline borders. */
-private data class PocketPalette(
+internal data class PocketPalette(
     val dark: Boolean,
     val bg: Color,
     val surface: Color,
@@ -217,7 +228,7 @@ private data class PocketPalette(
     val accent: Brush get() = Brush.linearGradient(listOf(accent1, accent2, accent3))
 }
 
-private val LightPalette = PocketPalette(
+internal val LightPalette = PocketPalette(
     dark = false,
     bg = Color(0xFFF6F7FB),
     surface = Color(0xFFFFFFFF),
@@ -242,7 +253,7 @@ private val LightPalette = PocketPalette(
     orbAlpha = 0.10f
 )
 
-private val DarkPalette = PocketPalette(
+internal val DarkPalette = PocketPalette(
     dark = true,
     bg = Color(0xFF070B14),
     surface = Color(0xFF0E1424),
@@ -267,7 +278,7 @@ private val DarkPalette = PocketPalette(
     orbAlpha = 0.16f
 )
 
-private val LocalPalette = staticCompositionLocalOf { LightPalette }
+internal val LocalPalette = staticCompositionLocalOf { LightPalette }
 
 private fun colorSchemeFor(p: PocketPalette) = if (p.dark) {
     darkColorScheme(
@@ -321,104 +332,94 @@ fun AgentApp(viewModel: AgentViewModel) {
             LocalPalette provides palette,
             LocalLayoutDirection provides LayoutDirection.Rtl
         ) {
-            var showSettings by remember { mutableStateOf(false) }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(palette.bg)
-            ) {
-                AmbientOrbs()
-                if (showSettings) {
-                    SettingsScreen(viewModel = viewModel, onBack = { showSettings = false })
-                } else {
-                    ChatScreen(viewModel = viewModel, onOpenSettings = { showSettings = true })
+            StartFlow(viewModel = viewModel, p = palette) {
+                var showSettings by remember { mutableStateOf(false) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette.bg)
+                ) {
+                    AmbientField(p = palette)
+                    if (showSettings) {
+                        SettingsScreen(viewModel = viewModel, onBack = { showSettings = false })
+                    } else {
+                        ChatScreen(viewModel = viewModel, onOpenSettings = { showSettings = true })
+                    }
+                    // full-screen voice state (listening / speaking)
+                    val listening by viewModel.isListening
+                    val speaking by viewModel.isSpeaking
+                    if (listening || speaking) {
+                        VoiceOverlay(
+                            mode = if (listening) OrbMode.Listening else OrbMode.Speaking,
+                            heardText = viewModel.heardText.value,
+                            agentName = viewModel.agentName.value,
+                            p = palette,
+                            onStop = {
+                                if (listening) viewModel.stopVoiceInput()
+                                else {
+                                    viewModel.voice.stopSpeaking()
+                                    viewModel.isSpeaking.value = false
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** Slowly drifting aurora orbs behind everything — the living background. */
+/** Static mini orb for per-message headers — deliberately has no infinite
+ *  animation: one per chat row would cost recomposition on every frame. */
 @Composable
-private fun AmbientOrbs() {
-    val p = LocalPalette.current
-    val t = rememberInfiniteTransition(label = "orbs")
-    val phase1 by t.animateFloat(
-        initialValue = 0f, targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(36000), RepeatMode.Restart), label = "p1"
-    )
-    val phase2 by t.animateFloat(
-        initialValue = 0f, targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(47000), RepeatMode.Restart), label = "p2"
-    )
-    val phase3 by t.animateFloat(
-        initialValue = 0f, targetValue = (2 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(58000), RepeatMode.Restart), label = "p3"
-    )
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        fun orb(color: Color, cx: Float, cy: Float, r: Float) {
+private fun MiniOrb(size: Int, p: PocketPalette) {
+    Box(modifier = Modifier.size(size.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val r = this.size.minDimension / 2f
+            val c = Offset(this.size.width / 2f, this.size.height / 2f)
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(color.copy(alpha = p.orbAlpha), Color.Transparent),
-                    center = Offset(cx, cy),
-                    radius = r
+                    colors = listOf(
+                        _mixColor(p.accent2, Color(0xFFDFF6FF), 0.55f),
+                        p.accent2,
+                        _mixColor(p.accent3, p.bg, 0.30f)
+                    ),
+                    center = Offset(c.x - r * 0.12f, c.y - r * 0.14f),
+                    radius = r * 0.74f
                 ),
-                center = Offset(cx, cy),
-                radius = r
+                radius = r * 0.74f, center = c
             )
+            drawCircle(
+                color = _mixColor(p.accent1, Color.White, 0.72f).copy(alpha = 0.9f),
+                radius = r * 0.16f,
+                center = Offset(c.x - r * 0.36f, c.y - r * 0.40f)
+            )
+            rotate(degrees = 40f, pivot = c) {
+                drawCircle(
+                    brush = Brush.sweepGradient(
+                        listOf(Color.Transparent, p.accent1, p.accent3, Color.Transparent),
+                        center = c
+                    ),
+                    radius = r * 0.95f, center = c,
+                    style = Stroke(width = 1.8.dp.toPx())
+                )
+            }
         }
-        orb(p.accent1, w * (0.25f + 0.18f * sin(phase1)), h * (0.14f + 0.06f * sin(phase1 * 1.3f)), w * 0.75f)
-        orb(p.accent3, w * (0.85f + 0.14f * sin(phase2 + 2f)), h * (0.45f + 0.10f * sin(phase2)), w * 0.85f)
-        orb(p.accent2, w * (0.35f + 0.20f * sin(phase3 + 4f)), h * (0.92f + 0.05f * sin(phase3 * 0.7f)), w * 0.9f)
+        Icon(
+            Icons.Filled.AutoAwesome,
+            contentDescription = null,
+            modifier = Modifier.size((size * 0.38f).dp),
+            tint = Color.White
+        )
     }
 }
 
-/** Avatar with a slowly rotating aurora sweep ring. */
-@Composable
-private fun AgentAvatar(size: Int, iconSize: Int) {
-    val p = LocalPalette.current
-    val transition = rememberInfiniteTransition(label = "ring")
-    val angle by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(9000), RepeatMode.Restart),
-        label = "angle"
-    )
-    Box(modifier = Modifier.size(size.dp), contentAlignment = Alignment.Center) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { rotationZ = angle }
-        ) {
-            drawArc(
-                brush = Brush.sweepGradient(
-                    listOf(Color.Transparent, p.accent1, p.accent3, Color.Transparent)
-                ),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                style = Stroke(width = 2.5.dp.toPx())
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size((size - 7).dp)
-                .shadow(8.dp, CircleShape)
-                .clip(CircleShape)
-                .background(p.accent),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Filled.AutoAwesome,
-                contentDescription = null,
-                modifier = Modifier.size(iconSize.dp),
-                tint = Color.White
-            )
-        }
-    }
-}
+private fun _mixColor(a: Color, b: Color, t: Float): Color = Color(
+    red = a.red + (b.red - a.red) * t,
+    green = a.green + (b.green - a.green) * t,
+    blue = a.blue + (b.blue - a.blue) * t,
+    alpha = 1f
+)
 
 // ==== SECTION: chat ====
 
@@ -452,12 +453,21 @@ private fun ChatScreen(viewModel: AgentViewModel, onOpenSettings: () -> Unit) {
         }
     }
     val showJump by remember { derivedStateOf { listState.canScrollForward && messages.isNotEmpty() } }
+    // the header floats up a shadow as soon as content scrolls beneath it
+    val headerElevated by remember { derivedStateOf { listState.canScrollBackward } }
     val scope = rememberCoroutineScope()
     var showClearDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Color.Transparent,
-        topBar = { HeaderBar(viewModel, onOpenSettings, onClearRequest = { showClearDialog = true }) }
+        topBar = {
+            HeaderBar(
+                viewModel,
+                onOpenSettings,
+                onClearRequest = { showClearDialog = true },
+                elevated = headerElevated
+            )
+        }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -567,24 +577,18 @@ private fun ChatScreen(viewModel: AgentViewModel, onOpenSettings: () -> Unit) {
     }
 
     if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = { Text("پاک کردن گفتگو؟") },
-            text = { Text("کل گفتگوی فعلی برای همیشه حذف می‌شود؛ این کار برگشت‌پذیر نیست.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearDialog = false
-                        viewModel.clearChat()
-                    },
-                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
-                        contentColor = p.danger
-                    )
-                ) { Text("پاک کن") }
+        AuraDialog(
+            title = "پاک کردن گفتگو؟",
+            text = "کل گفتگوی فعلی برای همیشه حذف می‌شود؛ این کار برگشت‌پذیر نیست.",
+            confirmLabel = "پاک کن",
+            dismissLabel = "انصراف",
+            p = p,
+            danger = true,
+            onConfirm = {
+                showClearDialog = false
+                viewModel.clearChat()
             },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) { Text("انصراف") }
-            }
+            onDismiss = { showClearDialog = false }
         )
     }
 }
@@ -610,19 +614,32 @@ private fun ThinkingModeChip(viewModel: AgentViewModel) {
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                if (thinking) Icons.Filled.Psychology else Icons.Filled.Bolt,
-                contentDescription = "تغییر حالت فکر",
-                modifier = Modifier.size(14.dp),
-                tint = if (thinking) p.accent2 else p.muted
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = if (thinking) "فکر عمیق" else "پاسخ سریع",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (thinking) p.chipText else p.muted
-            )
+            // icon + label slide over when the mode flips
+            AnimatedContent(
+                targetState = thinking,
+                transitionSpec = {
+                    val dir = if (targetState) 1 else -1
+                    (slideInHorizontally { it / 2 * dir } + fadeIn()) togetherWith
+                        (slideOutHorizontally { -it / 2 * dir } + fadeOut())
+                },
+                label = "modeChip"
+            ) { deep ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        if (deep) Icons.Filled.Psychology else Icons.Filled.Bolt,
+                        contentDescription = "تغییر حالت فکر",
+                        modifier = Modifier.size(14.dp),
+                        tint = if (deep) p.accent2 else p.muted
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (deep) "فکر عمیق" else "پاسخ سریع",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (deep) p.chipText else p.muted
+                    )
+                }
+            }
         }
         Spacer(Modifier.width(8.dp))
         Text(
@@ -637,7 +654,8 @@ private fun ThinkingModeChip(viewModel: AgentViewModel) {
 private fun HeaderBar(
     viewModel: AgentViewModel,
     onOpenSettings: () -> Unit,
-    onClearRequest: () -> Unit
+    onClearRequest: () -> Unit,
+    elevated: Boolean = false
 ) {
     val p = LocalPalette.current
     val busy by viewModel.isBusy
@@ -653,15 +671,29 @@ private fun HeaderBar(
         animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
         label = "dot"
     )
-    Surface(color = p.glass, tonalElevation = 0.dp, shadowElevation = 0.dp) {
-        Column {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AgentAvatar(size = 42, iconSize = 22)
+    // shadow grows softly as the list scrolls under the header (depth level 2)
+    val headerShadow by animateDpAsState(
+        targetValue = if (elevated) 12.dp else 0.dp,
+        animationSpec = tween(220),
+        label = "headerShadow"
+    )
+    Column(
+        modifier = Modifier
+            .zIndex(1f)
+            .shadow(
+                headerShadow, RectangleShape,
+                ambientColor = p.accent2.copy(alpha = 0.25f),
+                spotColor = p.accent3.copy(alpha = 0.25f)
+            )
+            .background(p.glass)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AuraOrb(42.dp, if (busy) OrbMode.Thinking else OrbMode.Idle, p)
                 Spacer(Modifier.width(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -744,7 +776,6 @@ private fun HeaderBar(
                         .background(p.hairline)
                 )
             }
-        }
     }
 }
 
@@ -776,14 +807,20 @@ private fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier)
         Suggestion("چراغ‌قوه رو روشن کن", Icons.Filled.FlashlightOn),
         Suggestion("یه تحقیق کامل درباره سیاه‌چاله‌ها بکن", Icons.Filled.Public)
     )
+    val emptyScroll = rememberScrollState()
+    // gentle parallax tilt of the hero orb as the empty page scrolls
+    // (scaled for AuraOrb, which multiplies by 7°/11° per tilt unit)
+    val orbTilt by remember {
+        derivedStateOf { kotlin.math.sin(emptyScroll.value / 50f) * 0.45f }
+    }
     Column(
         modifier = modifier
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(emptyScroll)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Spacer(Modifier.height(18.dp))
-        AgentAvatar(size = 104, iconSize = 56)
+        EnterAnimated { AuraOrb(112.dp, OrbMode.Idle, p, tilt = orbTilt) }
         Spacer(Modifier.height(22.dp))
         val hour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
         val greeting = when (hour) {
@@ -823,23 +860,27 @@ private fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier)
         )
         Spacer(Modifier.height(20.dp))
         Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            features.chunked(2).forEach { rowFeatures ->
+            features.chunked(2).forEachIndexed { rowIndex, rowFeatures ->
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    rowFeatures.forEach { f ->
+                    rowFeatures.forEachIndexed { colIndex, f ->
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(p.surface)
-                                .border(
-                                    1.dp,
-                                    Brush.linearGradient(
-                                        listOf(p.accent1.copy(alpha = 0.4f), p.accent3.copy(alpha = 0.4f))
-                                    ),
-                                    RoundedCornerShape(16.dp)
+                                .graphicsLayer {
+                                    // very soft 3D tilt riding the scroll
+                                    rotationX = orbTilt * 6f
+                                    rotationY = orbTilt * 4f * (if (colIndex == 0) 1f else -1f)
+                                    cameraDistance = 20 * density
+                                }
+                                .depthPanel(
+                                    Depth.Card, RoundedCornerShape(16.dp),
+                                    p.surface, listOf(p.accent1, p.accent3),
+                                    borderAlpha = 0.4f
                                 )
                                 .padding(12.dp)
                         ) {
+                            EnterAnimated(delayMillis = 60 * (rowIndex * 2 + colIndex)) {
+                                Column {
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
@@ -853,6 +894,8 @@ private fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier)
                             Text(f.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = p.text)
                             Spacer(Modifier.height(2.dp))
                             Text(f.subtitle, style = MaterialTheme.typography.labelSmall, color = p.muted)
+                                }
+                            }
                         }
                     }
                 }
@@ -864,12 +907,18 @@ private fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier)
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             suggestions.forEach { s ->
+                val chipInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
+                        .bouncyPress(chipInteraction)
+                        .shadow(4.dp, RoundedCornerShape(50), spotColor = p.accent3.copy(alpha = 0.3f))
                         .clip(RoundedCornerShape(50))
                         .background(p.surface)
                         .border(1.dp, p.hairline, RoundedCornerShape(50))
-                        .clickable { viewModel.send(s.text) }
+                        .clickable(
+                            interactionSource = chipInteraction,
+                            indication = null
+                        ) { viewModel.send(s.text) }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -902,6 +951,14 @@ private fun ThinkingBubble(status: String, reasoning: String) {
         animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
         label = "shimmer"
     )
+    // sweeping light band position for the status-text shimmer
+    val sweep by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1600), RepeatMode.Restart),
+        label = "sweep"
+    )
+    val shimmerShift = sweep * 420f - 140f
     var seconds by remember { mutableStateOf(0) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -937,12 +994,21 @@ private fun ThinkingBubble(status: String, reasoning: String) {
                 tint = p.accent2
             )
             Spacer(Modifier.width(8.dp))
+            // a gradient light-band sweeping across the status text
             Text(
                 text = status.ifBlank { "در حال فکر کردن…" },
-                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = p.accent2,
-                modifier = Modifier.alpha(0.55f + 0.45f * shimmer)
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            p.muted.copy(alpha = 0.75f),
+                            p.accent2,
+                            p.muted.copy(alpha = 0.75f)
+                        ),
+                        start = Offset(shimmerShift - 140f, 0f),
+                        end = Offset(shimmerShift + 140f, 0f)
+                    )
+                )
             )
             Spacer(Modifier.width(10.dp))
             listOf(d1 to p.accent1, d2 to p.accent2, d3 to p.accent3).forEach { (a, c) ->
@@ -994,7 +1060,7 @@ private fun ThinkingBubble(status: String, reasoning: String) {
 private fun AssistantHeader(agentName: String, time: Long) {
     val p = LocalPalette.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        AgentAvatar(size = 26, iconSize = 15)
+        MiniOrb(26, p)
         Spacer(Modifier.width(8.dp))
         Text(
             text = agentName,
@@ -1120,12 +1186,15 @@ private fun PlanCard(plan: String) {
     }
     if (steps.isEmpty()) return
     val done = steps.count { it.status == 2 }
+    EnterAnimated {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.surface)
-            .border(1.dp, p.hairline, RoundedCornerShape(14.dp))
+            .depthPanel(
+                Depth.Card, RoundedCornerShape(14.dp),
+                p.glass, listOf(p.accent1, p.accent2, p.accent3),
+                borderAlpha = 0.30f
+            )
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1170,7 +1239,10 @@ private fun PlanCard(plan: String) {
                     .fillMaxWidth(progress)
                     .height(5.dp)
                     .clip(RoundedCornerShape(50))
-                    .background(p.accent)
+                    .background(
+                        Brush.horizontalGradient(listOf(p.accent1, p.accent2, p.accent3))
+                    )
+                    .shadow(3.dp, RoundedCornerShape(50), spotColor = p.accent2.copy(alpha = 0.5f))
             )
         }
         Spacer(Modifier.height(7.dp))
@@ -1204,6 +1276,7 @@ private fun PlanCard(plan: String) {
             }
         }
     }
+    }
 }
 
 /** Web sources of an answer: tappable domain chips. */
@@ -1214,7 +1287,16 @@ private fun SourcesSection(sources: String) {
     val context = LocalContext.current
     val urls = sources.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
     if (urls.isEmpty()) return
-    Column {
+    EnterAnimated {
+    Column(
+        modifier = Modifier
+            .depthPanel(
+                Depth.Card, RoundedCornerShape(14.dp),
+                p.glass, listOf(p.accent2, p.accent3),
+                borderAlpha = 0.25f
+            )
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.Filled.Link,
@@ -1273,6 +1355,7 @@ private fun SourcesSection(sources: String) {
                 }
             }
         }
+    }
     }
 }
 
@@ -1663,12 +1746,15 @@ private fun FileCard(path: String) {
             Toast.makeText(context, "اشتراک‌گذاری ناموفق بود", Toast.LENGTH_SHORT).show()
         }
     }
+    EnterAnimated {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(p.chipBg)
-            .border(1.dp, p.chipBorder, RoundedCornerShape(14.dp))
+            .depthPanel(
+                Depth.Card, RoundedCornerShape(14.dp),
+                p.glass, listOf(p.accent2, p.accent3),
+                borderAlpha = 0.25f
+            )
             .padding(12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1708,6 +1794,7 @@ private fun FileCard(path: String) {
                 Text("اشتراک‌گذاری")
             }
         }
+    }
     }
 }
 
@@ -1749,12 +1836,15 @@ private fun toolIcon(name: String?): ImageVector = when (name) {
 @Composable
 private fun ToolCard(msg: ChatMsg) {
     val p = LocalPalette.current
+    EnterAnimated {
     Row(
         modifier = Modifier
             .widthIn(max = 340.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(p.softFill)
-            .border(1.dp, p.hairline, RoundedCornerShape(12.dp))
+            .depthPanel(
+                Depth.Card, RoundedCornerShape(12.dp),
+                p.glass, listOf(p.accent1, p.accent2),
+                borderAlpha = 0.25f
+            )
             .padding(horizontal = 11.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1795,6 +1885,7 @@ private fun ToolCard(msg: ChatMsg) {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = p.accent2)
         }
     }
+    }
 }
 
 @Composable
@@ -1815,13 +1906,37 @@ private fun MessageRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.Start
             ) {
-                Box(
-                    modifier = Modifier
-                        .widthIn(max = 300.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Brush.linearGradient(listOf(p.userBubble, p.userBubble2)))
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
+                Box {
+                    // the little tail: a rotated square peeking from the
+                    // bubble's start corner — aligns correctly in RTL and LTR
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .offset(x = 26.dp, y = (-4).dp)
+                            .size(13.dp)
+                            .graphicsLayer { rotationZ = 45f }
+                            .background(p.userBubble2, RoundedCornerShape(2.dp))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 300.dp)
+                            .shadow(
+                                10.dp, RoundedCornerShape(20.dp),
+                                spotColor = p.accent3.copy(alpha = 0.35f)
+                            )
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.verticalGradient(listOf(p.userBubble, p.userBubble2))
+                            )
+                            .border(
+                                1.dp,
+                                Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = 0.30f), Color.Transparent)
+                                ),
+                                RoundedCornerShape(20.dp)
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
                     Column {
                         val path = msg.imagePath
                         if (path != null) {
@@ -1846,11 +1961,22 @@ private fun MessageRow(
                         }
                     }
                 }
+                }
             }
         }
         else -> {
-            // Assistant: bubble-free plain text with a small name header.
-            Column(modifier = Modifier.fillMaxWidth()) {
+            // Assistant: a soft glass card (depth level 1) lifting the answer
+            // off the ambient field — text contrast stays untouched.
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .depthPanel(
+                        Depth.Background, RoundedCornerShape(16.dp),
+                        p.glass, listOf(p.accent1, p.accent2, p.accent3),
+                        borderAlpha = 0.20f
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
                 AssistantHeader(agentName = agentName, time = msg.time)
                 Spacer(Modifier.height(7.dp))
                 val reasoning = msg.reasoning
@@ -2048,18 +2174,26 @@ private fun InputBar(viewModel: AgentViewModel) {
         label = "micScale"
     )
 
+    // the composer glows when the text field has focus (like the Android one)
+    var composerFocused by remember { mutableStateOf(false) }
+    val sendInteraction = remember { MutableInteractionSource() }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 10.dp)
-            .shadow(6.dp, RoundedCornerShape(28.dp))
+            .shadow(
+                if (composerFocused) 12.dp else 6.dp,
+                RoundedCornerShape(28.dp),
+                spotColor = p.accent2.copy(alpha = if (composerFocused) 0.45f else 0.25f)
+            )
             .clip(RoundedCornerShape(28.dp))
             .background(p.surface)
             .border(
-                width = if (listening || busy || input.isNotBlank()) 1.5.dp else 1.dp,
+                width = if (listening || busy || input.isNotBlank() || composerFocused) 1.5.dp else 1.dp,
                 brush = when {
                     listening -> Brush.linearGradient(listOf(p.danger, p.danger))
-                    busy || input.isNotBlank() -> Brush.linearGradient(
+                    busy || input.isNotBlank() || composerFocused -> Brush.linearGradient(
                         listOf(p.accent1, p.accent2, p.accent3)
                     )
                     else -> Brush.linearGradient(listOf(p.hairline, p.hairline))
@@ -2117,7 +2251,9 @@ private fun InputBar(viewModel: AgentViewModel) {
             TextField(
                 value = input,
                 onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { composerFocused = it.isFocused },
                 placeholder = {
                     Text(
                         if (listening) "در حال شنیدن…" else "به ${viewModel.agentName.value} یه پیام بده…",
@@ -2158,6 +2294,7 @@ private fun InputBar(viewModel: AgentViewModel) {
             }
             Box(
                 modifier = Modifier
+                    .bouncyPress(sendInteraction, 0.88f)
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(
@@ -2172,7 +2309,10 @@ private fun InputBar(viewModel: AgentViewModel) {
                 contentAlignment = Alignment.Center
             ) {
                 if (busy) {
-                    IconButton(onClick = { viewModel.stop() }) {
+                    IconButton(
+                        onClick = { viewModel.stop() },
+                        interactionSource = sendInteraction
+                    ) {
                         Icon(
                             Icons.Filled.Stop,
                             contentDescription = "توقف",
@@ -2183,7 +2323,8 @@ private fun InputBar(viewModel: AgentViewModel) {
                 } else {
                     IconButton(
                         onClick = { submit() },
-                        enabled = input.isNotBlank() && !processing
+                        enabled = input.isNotBlank() && !processing,
+                        interactionSource = sendInteraction
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.Send,
@@ -2261,27 +2402,38 @@ private fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AgentAvatar(size = 58, iconSize = 30)
-                    Spacer(Modifier.width(14.dp))
-                    SectionTitle("هویت ایجنت")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .depthPanel(
+                            Depth.Background, RoundedCornerShape(16.dp),
+                            p.glass, listOf(p.accent1, p.accent2, p.accent3),
+                            borderAlpha = 0.25f
+                        )
+                        .padding(14.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AuraOrb(58.dp, OrbMode.Idle, p)
+                        Spacer(Modifier.width(14.dp))
+                        SectionTitle("هویت ایجنت")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = nameField,
+                        onValueChange = { nameField = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("اسم ایجنت") },
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            viewModel.setAgentName(nameField)
+                            onBack()
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("ذخیره اسم") }
                 }
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = nameField,
-                    onValueChange = { nameField = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("اسم ایجنت") },
-                    singleLine = true
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(
-                    onClick = {
-                        viewModel.setAgentName(nameField)
-                        onBack()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("ذخیره اسم") }
             }
             item {
                 Spacer(Modifier.height(14.dp))
@@ -2340,7 +2492,14 @@ private fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                             color = p.muted
                         )
                     }
-                    Switch(checked = thinking, onCheckedChange = { viewModel.setThinkingMode(it) })
+                    Switch(
+                        checked = thinking,
+                        onCheckedChange = { viewModel.setThinkingMode(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = p.accent2,
+                            checkedThumbColor = Color.White
+                        )
+                    )
                 }
             }
             item {
@@ -2366,7 +2525,14 @@ private fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                             color = p.muted
                         )
                     }
-                    Switch(checked = autoSpeak, onCheckedChange = { viewModel.setAutoSpeak(it) })
+                    Switch(
+                        checked = autoSpeak,
+                        onCheckedChange = { viewModel.setAutoSpeak(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = p.accent2,
+                            checkedThumbColor = Color.White
+                        )
+                    )
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
@@ -2398,6 +2564,7 @@ private fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .shadow(3.dp, RoundedCornerShape(14.dp), spotColor = p.accent2.copy(alpha = 0.2f))
                             .clip(RoundedCornerShape(14.dp))
                             .background(p.surface)
                             .border(1.dp, p.hairline, RoundedCornerShape(14.dp))
