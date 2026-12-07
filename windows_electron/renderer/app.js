@@ -453,6 +453,12 @@ window.aura.onEvent(function (kind, payload) {
       break;
     case "tool":
       state.toolCount += 1;
+      /* اگر ابزار قبلی هنوز تمام نشده (tool_done نیامده)، ردیفش را تمام کن تا
+         اسپینرش برای همیشه نچرخد؛ activeTool تک‌مقداری است وگرنه ردیف قبلی گم می‌شود. */
+      if (state.activeTool) {
+        finishToolRow(state.activeTool.row, state.activeTool.name);
+        state.activeTool = null;
+      }
       state.activeTool = { name: payload, row: addToolRow(payload) };
       setMascot("thinking");
       break;
@@ -471,6 +477,11 @@ window.aura.onEvent(function (kind, payload) {
       }
       break;
     case "done":
+      /* پایان دور: اگر tool_done هرگز نیامد، اسپینر فعال را همین‌جا تمام کن. */
+      if (state.activeTool) {
+        finishToolRow(state.activeTool.row, state.activeTool.name);
+        state.activeTool = null;
+      }
       if (state.streamMsg) finishStreaming(payload.answer, payload.reasoning, payload.stopped, payload.seconds);
       else if (payload && payload.answer) addAgentBubble(payload.answer);
       setMascot(payload && payload.stopped ? "idle" : "success");
