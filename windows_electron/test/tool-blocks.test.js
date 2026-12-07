@@ -112,6 +112,17 @@ async function main() {
     assert.strictEqual(blocks.length, 1);
     assert.ok(blocks[0].error, "باید خطا داشته باشد");
   });
+  ok("اسکنر: حصار فشرده ```tool{...}``` بدون فاصله هم استخراج می‌شود", function () {
+    const blocks = extractToolBlocks('```tool{"name": "get_time", "args": {}}```');
+    assert.strictEqual(blocks.length, 1);
+    assert.strictEqual(blocks[0].error, null);
+    assert.strictEqual(blocks[0].call.name, "get_time");
+  });
+  ok("اسکنر: حصارهای toolbar و toolbox ابزار نیستند", function () {
+    assert.deepStrictEqual(extractToolBlocks('```toolbar\n{"a":1}\n```'), []);
+    assert.deepStrictEqual(extractToolBlocks('```toolbox\n{"a":1}\n```'), []);
+    assert.deepStrictEqual(extractToolBlocks('```toolbox{"name": "get_time", "args": {}}```'), []);
+  });
 
   /* --- چند بلوک در یک پاسخ: Finding 16 --- */
   ok("اسکنر: دو بلوک پشت سر هم هر دو استخراج می‌شوند", function () {
@@ -191,6 +202,68 @@ async function main() {
     const round2 = sentBodies[1] || [];
     const feedback = round2.filter(function (m) { return m.role === "user"; }).map(function (m) { return m.content; }).join("\n");
     assert.ok(feedback.indexOf("خطا") !== -1, "بازخورد خطا به مدل نرسید: " + feedback);
+  });
+
+  await okAsync("حصار فشرده ```tool{...}```: ابزار اجرا می‌شود", async function () {
+    const compact = '```tool{"name": "get_time", "args": {}}```';
+    let call = 0;
+    const fetchImpl = function () {
+      call += 1;
+      return Promise.resolve(call === 1 ? toolReply([compact]) : sseFinal());
+    };
+    const agent = new Agent({ agent_name: "آورا" }, [], { fetchImpl: fetchImpl });
+    const ran = [];
+    agent.executeTool = async function (name) { ran.push(name); return "ok:" + name; };
+    const res = await agent.run([], function () {});
+    assert.deepStrictEqual(ran, ["get_time"]);
+    assert.strictEqual(res.answer, "پاسخ نهایی کامل");
+    assert.strictEqual(res.answer.indexOf("```tool"), -1, "بلوک خام نباید در جواب نهایی باشد");
+  });
+
+  await okAsync("دور مختلط: بلوک معتبر اجرا می‌شود و فقط برای بلوک خراب خطا برمی‌گردد", async function () {
+    // بلوک خراب: آکولاد بستهٔ جاافتاده (unbalanced) — همان شاخهٔ تست‌نشدهٔ اسکنر
+    const bad = '```tool\n{"name": "remember", "args": {"fact": "x"}\n```';
+    const reply = toolBlock({ name: "get_time", args: {} }) + "\n" + bad;
+    const sentBodies = [];
+    let call = 0;
+    const fetchImpl = function (url, opts) {
+      sentBodies.push(JSON.parse(opts.body).messages);
+      call += 1;
+      return Promise.resolve(call === 1 ? toolReply([reply]) : sseFinal("پاسخ نهایی کامل"));
+    };
+    const agent = new Agent({ agent_name: "آورا" }, [], { fetchImpl: fetchImpl });
+    const ran = [];
+    agent.executeTool = async function (name) { ran.push(name); return "ok:" + name; };
+    const events = [];
+    const res = await agent.run([], function (k) { events.push(k); });
+    assert.deepStrictEqual(ran, ["get_time"], "فقط بلوک معتبر باید اجرا شود");
+    assert.ok(events.indexOf("tool") === -1 || events.indexOf("tool:remember") === -1, "برای بلوک خراب نباید رویداد tool بیاید");
+    assert.strictEqual(res.answer, "پاسخ نهایی کامل");
+    assert.strictEqual(res.answer.indexOf("```tool"), -1, "بلوک خام نباید در جواب نهایی باشد");
+    // نتیجهٔ بلوک معتبر به مدل رسیده و کار معتبر دوباره درخواست نشده است
+    const round2 = sentBodies[1] || [];
+    const userMsgs = round2.filter(function (m) { return m.role === "user"; }).map(function (m) { return m.content; });
+    assert.ok(userMsgs.some(function (c) { return c.indexOf("نتیجه ابزار get_time") !== -1; }), "نتیجهٔ ابزار معتبر باید به مدل رسیده باشد");
+    const feedback = userMsgs.join("\n");
+    assert.ok(feedback.indexOf("خطا") !== -1, "بازخورد خطا برای بلوک خراب به مدل نرسید: " + feedback);
+    assert.ok(feedback.indexOf("فقط بلوک خراب") !== -1, "بازخورد باید بگوید فقط بلوک خراب دوباره فرستاده شود: " + feedback);
+  });
+
+  await okAsync("سقف دور با بلوک خرابِ مداوم: خطای فارسی در جمع‌بندی به کاربر می‌رسد", async function () {
+    const bad = '```tool\n{"name": "get_time", "args": }\n```';
+    let call = 0;
+    const fetchImpl = function () {
+      call += 1;
+      return Promise.resolve(toolReply([bad]));
+    };
+    const agent = new Agent({ agent_name: "آورا" }, [], { fetchImpl: fetchImpl });
+    let toolRan = 0;
+    agent.executeTool = async function () { toolRan += 1; return "ok"; };
+    const res = await agent.run([], function () {});
+    assert.strictEqual(call, 8, "باید دقیقاً تا سقف ۸ دور رفته باشد");
+    assert.strictEqual(toolRan, 0, "ابزار خراب نباید اجرا شود");
+    assert.ok(res.answer.indexOf("بلوک ابزار خراب") !== -1, "جمع‌بندی سقف دور باید خطای بلوک خراب را به کاربر بگوید: " + res.answer);
+    assert.strictEqual(res.answer.indexOf("```tool"), -1, "بلوک خام نباید در جواب نهایی باشد");
   });
 
   /* --- رندرر: اسپینر ابزار (Finding 16) --- */
