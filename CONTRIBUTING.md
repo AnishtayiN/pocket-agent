@@ -16,7 +16,7 @@ npm start     # اجرای برنامه
 npm run dist  # ساخت نصب‌کننده و نسخهٔ قابل‌حمل
 ```
 
-نیازمندی‌ها: Node.js 20 و npm. برای اجرای ابزار `run_python` در نسخهٔ
+نیازمندی‌ها: Node.js 22 و npm. برای اجرای ابزار `run_python` در نسخهٔ
 ویندوز، Python 3 هم باید روی سیستم نصب باشد.
 
 ### اندروید (Kotlin + Jetpack Compose)
