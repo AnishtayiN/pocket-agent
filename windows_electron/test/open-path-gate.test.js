@@ -103,6 +103,19 @@ async function main() {
     assert.strictEqual(isExecutablePath(""), false);
     assert.strictEqual(isExecutablePath(null), false);
   });
+  await ok("گیت: نقطه/فاصلهٔ پایانی پسوند اجرایی را پنهان نمی‌کند — evil.exe. و evil.exe  و evil.BAT. رد می‌شوند", function () {
+    // ویندوز نقطه‌ها و فاصله‌های پایانی جزء آخر مسیر را حذف می‌کند، پس
+    // evil.exe. همان evil.exe است؛ گیت باید قبل از extname نرمال‌سازی کند.
+    assert.strictEqual(isExecutablePath("evil.exe."), true, "evil.exe.");
+    assert.strictEqual(isExecutablePath("evil.exe "), true, "evil.exe ");
+    assert.strictEqual(isExecutablePath("evil.BAT."), true, "evil.BAT.");
+    assert.strictEqual(isExecutablePath("evil.exe.."), true, "evil.exe..");
+    assert.strictEqual(isExecutablePath("evil.exe. "), true, "evil.exe. ");
+    assert.strictEqual(isExecutablePath("evil.bat\t"), true, "evil.bat<TAB>");
+    // نقطه/فاصلهٔ پایانیِ فایل بی‌خطر، پسوند اجرایی نمی‌سازد
+    assert.strictEqual(isExecutablePath("file.txt."), false, "file.txt.");
+    assert.strictEqual(isExecutablePath("file."), false, "file.");
+  });
 
   /* ---------- هندلر open-path در main.js ---------- */
   const stub = makeElectronStub();
@@ -152,6 +165,14 @@ async function main() {
     const res = await openPathHandler(null, target);
     assert.strictEqual(res.ok, true);
     assert.deepStrictEqual(stub.openPathCalls, [target]);
+  });
+  await ok("هندلر: evil.exe. و evil.exe  و evil.BAT. رد می‌شوند و shell.openPath صدا نمی‌خورد", async function () {
+    for (const name of ["evil.exe.", "evil.exe ", "evil.BAT."]) {
+      stub.openPathCalls.length = 0;
+      const res = await openPathHandler(null, path.join(workspace, name));
+      assert.strictEqual(stub.openPathCalls.length, 0, name + ": shell.openPath نباید صدا زده شود");
+      assert.strictEqual(res.ok, false, name + ": باید رد شود");
+    }
   });
 
   console.log("\nنتیجه: " + passed + " تست سبز");
