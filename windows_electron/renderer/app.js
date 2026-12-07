@@ -83,6 +83,18 @@ function setMascot(mode, data) {
   });
 }
 
+/* dispose نهایی ماسکات‌ها — Finding 27: کانتکست WebGL (مخصوصاً hero که در
+   کل جلسه زنده می‌ماند) هنگام بستن پنجره آزاد می‌شود؛ نه با مخفی‌شدن welcome
+   (showWelcome(false) عمداً dispose نمی‌کند — hero برای چت بعدی بازیافت می‌شود). */
+window.addEventListener("beforeunload", function () {
+  Object.keys(mascots).forEach(function (k) {
+    if (mascots[k]) {
+      mascots[k].dispose();
+      mascots[k] = null;
+    }
+  });
+});
+
 /* خواب ماسکات هنگام بی‌فوکوسی طولانی — مثل اندروید (۴۵ ثانیه) */
 function scheduleSleep() {
   if (state.sleepTimer) { clearTimeout(state.sleepTimer); state.sleepTimer = null; }
@@ -96,6 +108,10 @@ function wakeMascot() {
   if (state.sleepTimer) { clearTimeout(state.sleepTimer); state.sleepTimer = null; }
   if (!state.busy) setMascot("idle");
 }
+
+/* کنترل حلقهٔ ذرات — Finding 26: توقف کامل هنگام بی‌فوکوسی، نه فقط عدم رسم.
+   initParticles این دو تابع را پر می‌کند؛ رویداد focus-change آن‌ها را صدا می‌زند. */
+const particleLoop = { start: function () {}, stop: function () {} };
 
 /* ------------------------------------------------------------ اتمسفر: ذرات */
 function initParticles() {
@@ -121,10 +137,14 @@ function initParticles() {
   resize();
   window.addEventListener("resize", resize);
   let last = 0;
+  let particleRaf = 0;
   function frame(now) {
-    requestAnimationFrame(frame);
-    if (!state.focused) return;              // بی‌فوکوس: توقف کامل
-    if (now - last < 34) return;             // ~۳۰fps کافی است
+    particleRaf = 0;
+    if (!state.focused) return;              // بی‌فوکوس: حلقه زمان‌بندی تازه نمی‌گیرد
+    if (now - last < 34) {                   // ~۳۰fps کافی است
+      particleRaf = requestAnimationFrame(frame);
+      return;
+    }
     last = now;
     ctx.clearRect(0, 0, W, H);
     for (const s of stars) {
@@ -137,8 +157,17 @@ function initParticles() {
       ctx.fillStyle = "rgba(190, 215, 255, " + alpha.toFixed(3) + ")";
       ctx.fill();
     }
+    particleRaf = requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  function startParticles() {
+    if (!particleRaf && state.focused) particleRaf = requestAnimationFrame(frame);
+  }
+  function stopParticles() {
+    if (particleRaf) { cancelAnimationFrame(particleRaf); particleRaf = 0; }
+  }
+  particleLoop.start = startParticles;
+  particleLoop.stop = stopParticles;
+  startParticles();
 }
 
 /* ------------------------------------------------------------ خوش‌آمد */
@@ -583,7 +612,7 @@ window.aura.onEvent(function (kind, payload) {
     case "focus-change":
       state.focused = payload;
       document.body.classList.toggle("unfocused", !payload);
-      if (payload) wakeMascot(); else scheduleSleep();
+      if (payload) { wakeMascot(); particleLoop.start(); } else { scheduleSleep(); particleLoop.stop(); }
       break;
     case "status":
       setStatusText(payload);
