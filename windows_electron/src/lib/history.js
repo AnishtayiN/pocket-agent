@@ -1,7 +1,7 @@
 "use strict";
 /* برش تاریخچه — سقف پیام و بودجه کاراکتر، آینهٔ اندروید و پایتون.
  *
- * سقف ۶۰ پیام: مثل پایتون (windows/pocket_agent.py:1537، history[-60:])
+ * سقف ۶۰ پیام: مثل پایتون (legacy/pocket_agent.py:1537، history[-60:])
  * و PARITY.md («آخرین ۶۰ پیام + پرامپت سیستم»).
  * بودجه ۴۲۰۰۰ کاراکتر: مثل اندروید
  * (app/src/main/java/com/anishtayin/pocketagent/AgentViewModel.kt:817،

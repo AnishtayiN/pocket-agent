@@ -1,7 +1,7 @@
 # فهرست برابری آورا — PARITY.md
 
 > نسخهٔ هدف: **v9.5.0** — «یک چهرهٔ سه‌بعدی برای ویندوز و اندروید»
-> منبع ویندوز: `windows/pocket_agent.py` (v9.4.0، tkinter، فقط stdlib)
+> نسخهٔ قدیمی ویندوز (legacy): `legacy/pocket_agent.py` (v9.4.0، tkinter، فقط stdlib) — جایگزین‌شده با `windows_electron/` از v9.5.0
 > منبع اندروید: ماژول `app` (`AiClient.kt`، `AgentViewModel.kt`، `Tools.kt`، `ToolExecutor.kt`، `MemoryStore.kt`، `Voice.kt`، `Processing.kt`، `Ui.kt`)
 > مقصد جدید ویندوز: `windows_electron/` (Electron + Three.js) — مغز پایتون به JavaScript منتقل می‌شود؛ **رفتار مغزها عیناً حفظ می‌شود.**
 
