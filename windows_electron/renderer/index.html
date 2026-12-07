@@ -1,2 +1,124 @@
 <!DOCTYPE html>
-<html dir="rtl" lang="fa"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'"><title>آورا — Aura</title><link rel="stylesheet" href="style.css"></head><body><div id="app"></div><script type="module" src="app.js"></script></body></html>
+<html dir="rtl" lang="fa">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'">
+<title>آورا — Aura</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- اتمسفر شفقی زنده: لایهٔ پشت همه‌چیز -->
+<div class="atmosphere" aria-hidden="true">
+  <div class="aurora-wash"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+  <canvas id="particles"></canvas>
+  <div class="vignette"></div>
+</div>
+
+<!-- اسپلش: ماسکات بزرگ + نام، ~۱ ثانیه -->
+<div id="splash" class="splash">
+  <canvas id="splash-mascot" width="300" height="300"></canvas>
+  <div class="splash-name">آورا</div>
+  <div class="splash-sub">دستیار هوشمند شخصی تو</div>
+  <div class="splash-bar"><div class="splash-fill"></div></div>
+</div>
+
+<div id="app" class="app hidden">
+
+  <!-- هدر شیشه‌ای -->
+  <header class="header glass level-1">
+    <div class="header-right">
+      <canvas id="mascot-mini" width="88" height="88" class="mascot-mini"></canvas>
+      <div class="header-titles">
+        <h1 id="agent-title">آورا</h1>
+        <div class="header-status">
+          <span id="status-dot" class="status-dot"></span>
+          <span id="status-text">آماده — دستیار هوشمند تو</span>
+        </div>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button id="btn-new" class="glass-btn" title="گفت‌وگوی جدید">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M12 4a8 8 0 1 0 7.4 11H17a6.5 6.5 0 1 1-1.6-7.4L13 10h7V3l-2.6 2.6A8 8 0 0 0 12 4z"/></svg>
+        <span>گفت‌وگوی جدید</span>
+      </button>
+      <button id="btn-export" class="glass-btn" title="خروجی گفتگو">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M12 3v10.6l-3.3-3.3-1.4 1.4L13 17.4l5.7-5.7-1.4-1.4-3.3 3.3V3h-2zM5 19v2h14v-2H5z"/></svg>
+        <span>خروجی گفتگو</span>
+      </button>
+      <button id="btn-memory" class="glass-btn" title="حافظه بلندمدت">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M12 2a7 7 0 0 0-7 7c0 2.4 1.2 4.5 3 5.7V17h2v2h4v-2h2v-2.3c1.8-1.2 3-3.3 3-5.7a7 7 0 0 0-7-7zm-2 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm4 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM9 18h6v2H9v-2z"/></svg>
+        <span>حافظه</span>
+      </button>
+      <button id="btn-name" class="glass-btn" title="نام ایجنت">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4 0-8 2-8 5v2h16v-2c0-3-4-5-8-5z"/></svg>
+        <span>نام ایجنت</span>
+      </button>
+      <button id="btn-about" class="glass-btn" title="دربارهٔ آورا">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 5h2v2h-2V7zm0 4h2v6h-2v-6z"/></svg>
+        <span>درباره</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- بدنهٔ چت -->
+  <main id="chat-scroll" class="chat-scroll">
+    <section id="welcome" class="welcome hidden">
+      <canvas id="mascot-hero" width="340" height="340" class="mascot-hero"></canvas>
+      <h2 id="greeting">سلام!</h2>
+      <p id="greeting-sub" class="greeting-sub"></p>
+      <div id="chips" class="chips"></div>
+    </section>
+    <div id="messages" class="messages"></div>
+  </main>
+
+  <!-- کامپوزر شناور شیشه‌ای -->
+  <div class="composer-wrap">
+    <div id="composer" class="composer glass level-2">
+      <button id="btn-attach" class="icon-btn" title="پیوست فایل متنی/کد">
+        <svg viewBox="0 0 24 24" width="19" height="19"><path fill="currentColor" d="M16.5 6.5 8 15a2 2 0 1 0 2.8 2.8l8-8a4 4 0 1 0-5.7-5.7l-8 8a6 6 0 1 0 8.5 8.5l7-7-1.4-1.4-7 7a4 4 0 1 1-5.7-5.7l8-8a2 2 0 1 1 2.9 2.9L9.4 16.5a.5.5 0 1 1-.7-.7l8-8z"/></svg>
+      </button>
+      <button id="btn-paste" class="icon-btn" title="درج از کلیپ‌بورد">
+        <svg viewBox="0 0 24 24" width="19" height="19"><path fill="currentColor" d="M16 2H8a2 2 0 0 0-2 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1a2 2 0 0 0-2-2zm-8 2h8v2H8V4zm-3 4h14v12H5V8z"/></svg>
+      </button>
+      <textarea id="entry" rows="1" placeholder="بنویس تا جیبی برات انجامش بدهد…"></textarea>
+      <button id="btn-send" class="send-btn" title="ارسال">
+        <svg id="send-icon" viewBox="0 0 24 24" width="21" height="21"><path fill="currentColor" d="M3 20.5v-6l13-2.5L3 9.5v-6L21.5 12 3 20.5z"/></svg>
+        <svg id="stop-icon" viewBox="0 0 24 24" width="21" height="21" class="hidden"><path fill="currentColor" d="M7 7h10v10H7z"/></svg>
+      </button>
+    </div>
+    <div class="status-bar">
+      <span id="status-left">آماده</span>
+      <span id="status-right">آورا v9.5.0 — داده‌ها در %APPDATA%\Aura</span>
+    </div>
+  </div>
+</div>
+
+<!-- حالت صوتی تمام‌صفحه: ماسکات بزرگ + متن زنده -->
+<div id="voice-overlay" class="voice-overlay hidden">
+  <div class="voice-wave" id="voice-wave"></div>
+  <canvas id="mascot-voice" width="420" height="420"></canvas>
+  <div id="voice-text" class="voice-text"></div>
+  <button id="btn-voice-stop" class="glass-btn big">توقف پخش</button>
+</div>
+
+<!-- دیالوگ‌های شیشه‌ای سفارشی -->
+<div id="dialog-backdrop" class="dialog-backdrop hidden">
+  <div class="dialog glass level-3" role="dialog">
+    <div class="dialog-title" id="dialog-title">حافظه بلندمدت</div>
+    <div class="dialog-body" id="dialog-body"></div>
+    <div class="dialog-actions" id="dialog-actions"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast glass level-2 hidden"></div>
+<div id="mascot-say" class="mascot-say glass level-2 hidden"></div>
+
+<script src="../node_modules/marked/lib/marked.umd.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

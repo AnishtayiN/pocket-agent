@@ -20,7 +20,7 @@ export function createSafeMarkdownRenderer() {
     try {
       const parsed = new URL(value);
       safe = ((parsed.protocol === "https:" || parsed.protocol === "http:") && !!parsed.hostname) ||
-        (parsed.protocol === "mailto:" && /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(parsed.pathname));
+        (parsed.protocol === "mailto:" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parsed.pathname));
     } catch (_err) {}
     const label = this.parser.parseInline(tokens || []);
     if (!safe) return label;

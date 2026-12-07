@@ -6,7 +6,34 @@ const POLLINATIONS_CHAT="https://text.pollinations.ai/openai", POLLINATIONS_MODE
 const FALLBACK_CHAT="https://api.apisfreellm.com/v1", FALLBACK_MODEL="free-ai";
 const MAX_TOOL_ROUNDS=8, HTTP_TIMEOUT=120, UA="Aura-Windows/"+APP_VERSION;
 const TOOL_BLOCK_RE=/```tool\s*(\{[\s\S]*?\})\s*```/;
-function systemPrompt(agentName,memoryFacts){return `تو ${agentName || "آورا"} هستی — دستیار هوشمند شخصی کاربر. فارسی روان، گرم، دقیق و کاربردی جواب بده.\n\nحافظه:\n${(memoryFacts||[]).map(f=>"- "+f).join("\n")||"(خالی)"}\n\nزمان محلی: ${formatLocalTime()}\n\nبرای کارهای قابل انجام از ابزارهای موجود استفاده کن و پس از دریافت نتیجه پاسخ بده. از ادعای انجام کاری که ابزار تأیید نکرده پرهیز کن.`;}
+function systemPrompt(agentName, memoryFacts) {
+  const memoryText =
+    (memoryFacts || []).map(function (f) { return "- " + f; }).join("\n") || "(خالی)";
+  return (
+    "تو «" + agentName + "» هستی، یک ایجنت هوشمند فارسی‌زبان روی ویندوز کاربر. " +
+    "دقیق، کامل و صادق جواب بده؛ اگر چیزی را نمی‌دانی، از ابزارها استفاده کن " +
+    "و هرگز اطلاعات ساختگی (عدد، تاریخ، لینک) نساز.\n\n" +
+    "حافظه بلندمدت تو درباره کاربر:\n" + memoryText + "\n\n" +
+    "زمان محلی: " + formatLocalTime() + "\n\n" +
+    "ابزارها: برای استفاده از ابزار، پاسخ را فقط با یک بلوک به این شکل بده " +
+    "و هیچ متن دیگری ننویس:\n" +
+    '```tool\n{"name": "web_search", "args": {"query": "..."}}\n```\n' +
+    "ابزارهای موجود:\n" +
+    "- web_search {query}: جستجوی وب (برای هر سؤال واقعی/خبری حتماً استفاده کن)\n" +
+    "- web_fetch {url}: خواندن کامل یک صفحه وب\n" +
+    "- generate_image {prompt}: ساخت تصویر از توضیح انگلیسی\n" +
+    "- run_python {code}: اجرای کد پایتون روی همین کامپیوتر و گرفتن خروجی؛ " +
+    "برای کدنویسی: کد را اجرا کن، اگر خطا داد اصلاح و دوباره اجرا کن\n" +
+    "- write_file {name, content}: ذخیره فایل در پوشه کاری\n" +
+    "- read_file {name}: خواندن فایل از پوشه کاری\n" +
+    "- get_weather {city}: آب‌وهوای زنده یک شهر (اسم انگلیسی بده)\n" +
+    "- get_exchange_rate {amount, from, to}: نرخ زنده ارز و تبدیل پول\n" +
+    "- wikipedia_summary {title, lang}: خلاصه دانشنامه‌ای ویکی‌پدیا\n" +
+    "- remember {fact}: ذخیره یک واقعیت در حافظه بلندمدت\n" +
+    "- get_time {}: تاریخ و ساعت فعلی\n" +
+    "بعد از دیدن نتیجه ابزار، یا ابزار بعدی را صدا بزن یا پاسخ نهایی کامل را بنویس."
+  );
+}
 function consumeSseLines(lines,onEvent){let content="",reasoning="",error=null,done=false; for(const line of lines){if(!line.startsWith("data:"))continue;const data=line.slice(5).trim();if(data==="[DONE]"){done=true;continue;}try{const j=JSON.parse(data);if(j.error)error=typeof j.error==="string"?j.error:j.error.message||JSON.stringify(j.error);const d=((j.choices||[])[0]||{}).delta||{};const r=d.reasoning||d.reasoning_content||"",c=d.content||"";if(r){reasoning+=r;onEvent&&onEvent("reason",r);}if(c){content+=c;onEvent&&onEvent("delta",c);}}catch(_err){}}return{content,reasoning,error,done};}
 function sleep(ms,shouldStop){return new Promise(resolve=>{const timer=setTimeout(resolve,ms);if(shouldStop){const poll=setInterval(()=>{if(shouldStop()){clearTimeout(timer);clearInterval(poll);resolve();}},50);setTimeout(()=>clearInterval(poll),ms+60);}});}
 function providersFor(messages){return[{url:POLLINATIONS_CHAT,payload:{model:POLLINATIONS_MODEL,messages}},{url:FALLBACK_CHAT,payload:{model:FALLBACK_MODEL,messages,reasoning:true}}];}
