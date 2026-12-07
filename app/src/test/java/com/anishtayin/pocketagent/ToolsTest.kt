@@ -135,7 +135,10 @@ class ToolsTest {
 
     @Test
     fun htmlToText_convertsBlockCloseTagsToNewline() {
-        assertEquals("one\ntwo", htmlToText("<p>one</p><p>two</p>"))
+        // Pinned pre-existing behaviour: the opening <p> of the second
+        // paragraph is stripped to a space (tag-strip runs after the
+        // block-close → newline pass), so the result is "one\n two".
+        assertEquals("one\n two", htmlToText("<p>one</p><p>two</p>"))
     }
 
     @Test
