@@ -6,8 +6,22 @@ const fs = require("fs");
 const { loadJson, saveJson, APP_VERSION, workspaceDir } = require("./lib/storage");
 const { trimHistory } = require("./lib/history");
 const { Agent } = require("./lib/brain");
+const { createPythonGate } = require("./lib/python-gate");
 const { isTrustedRendererUrl, externalUrl, workspaceFilePath } = require("./lib/security");
 let win = null, agent = null, stopFlag = false, running = false;
+/* گیت تأیید پایتون (Finding 5): اجازهٔ «همیشه برای این نشست» فقط در
+   حافظهٔ همین اجرای برنامه می‌ماند؛ با بستن برنامه از بین می‌رود. */
+let pythonConfirmSeq = 0;
+const pendingPythonConfirms = new Map();
+const pythonGate = createPythonGate(function (code) {
+  return new Promise(function (resolve) {
+    if (!win || win.isDestroyed()) { resolve({ allowed: false, always: false }); return; }
+    const id = "py" + Date.now() + "_" + (pythonConfirmSeq += 1);
+    pendingPythonConfirms.set(id, resolve);
+    sendEvent("python-confirm", { requestId: id, code: code });
+  });
+});
+function denyPendingPythonConfirms() { pendingPythonConfirms.forEach(function (r) { r({ allowed: false, always: false }); }); pendingPythonConfirms.clear(); }
 const SUGGESTIONS = ["هوای تهران الان چطوره؟", "قیمت دلار و یورو امروز چنده؟", "یه عکس از غروب دریا بساز", "اخبار امروز دنیا رو بگو", "یه اسکریپت پایتون بنویس که فایل‌های تکراری رو پیدا کنه", "خلاصه‌ای از تاریخ ایران باستان بگو"];
 function sendEvent(kind, payload) { if (win && !win.isDestroyed()) win.webContents.send("aura:event", { kind, payload }); }
 function createWindow() {
@@ -20,7 +34,7 @@ function createWindow() {
   win.webContents.on("will-attach-webview", function (event) { event.preventDefault(); });
   win.loadFile(rendererPath);
   win.once("ready-to-show", function () { win.show(); sendEvent("app-ready", APP_VERSION); });
-  win.on("focus", function () { sendEvent("focus-change", true); }); win.on("blur", function () { sendEvent("focus-change", false); }); win.on("closed", function () { win = null; });
+  win.on("focus", function () { sendEvent("focus-change", true); }); win.on("blur", function () { sendEvent("focus-change", false); }); win.on("closed", function () { denyPendingPythonConfirms(); win = null; });
 }
 function pushHistory(history) { saveJson("history.json", trimHistory(history)); }
 function settings() { return loadJson("settings.json", { agent_name: "آورا" }); }
@@ -29,13 +43,14 @@ ipcMain.handle("send", async function (_ev, text) {
   if (running) return { ok: false, reason: "busy" }; running = true; stopFlag = false;
   const history = loadJson("history.json", []), s = settings(); history.push({ role: "user", content: String(text || "") }); const started = Date.now();
   try {
-    agent = new Agent(s, loadJson("memory.json", [])); sendEvent("busy", true);
+    agent = new Agent(s, loadJson("memory.json", []), { pythonGate: pythonGate }); sendEvent("busy", true);
     const result = await agent.run(history, function (kind, payload) { if (["delta", "reason", "tool", "tool_done"].includes(kind)) sendEvent(kind, payload); }, function () { return stopFlag; });
     history.push({ role: "assistant", content: result.answer }); pushHistory(history); sendEvent("done", { answer: result.answer, reasoning: result.reasoning, stopped: result.stopped, seconds: Math.round((Date.now() - started) / 1000) }); return { ok: true };
   } catch (err) { pushHistory(history); sendEvent("error", (err && err.message) || String(err)); return { ok: false, reason: (err && err.message) || String(err) }; }
   finally { running = false; agent = null; stopFlag = false; }
 });
 ipcMain.handle("stop", function () { stopFlag = true; return { ok: true }; });
+ipcMain.handle("python-confirm-reply", function (_ev, res) { const r = res && pendingPythonConfirms.get(res.requestId); if (r) { pendingPythonConfirms.delete(res.requestId); r({ allowed: !!res.allowed, always: !!res.always }); } return { ok: true }; });
 ipcMain.handle("new-chat", function () { saveJson("history.json", []); return { ok: true }; });
 ipcMain.handle("history-get", function () { return loadJson("history.json", []); });
 ipcMain.handle("memory-get", function () { return loadJson("memory.json", []); });

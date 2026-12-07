@@ -503,6 +503,9 @@ body.unfocused .aurora-wash, body.unfocused .orb { animation-play-state: paused;
 }
 .dialog-body { padding: 16px 20px; overflow-y: auto; font-size: 13.5px; line-height: 1.9; color: var(--text); }
 .dialog-body .hint { color: var(--muted); font-size: 12.5px; margin-bottom: 10px; }
+.dialog-body .py-confirm-code { direction: ltr; text-align: left; background: var(--code-bg); border: 1px solid var(--hair); border-radius: 10px; padding: 10px 13px; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px; line-height: 1.7; color: #E2E8F0; margin: 4px 0 12px; }
+.dialog-body .py-confirm-always { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); font-size: 13px; }
+.dialog-body .py-confirm-always input { width: auto; }
 .dialog-body textarea, .dialog-body input {
   width: 100%; background: var(--input-bg); color: var(--text);
   border: 1px solid var(--hair); border-radius: 12px;

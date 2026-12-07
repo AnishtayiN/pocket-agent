@@ -16,5 +16,6 @@ contextBridge.exposeInMainWorld("aura", {
   openPath: function (p) { return ipcRenderer.invoke("open-path", p); },
   openExternal: function (url) { return ipcRenderer.invoke("open-external", url); },
   dialogMessage: function (opts) { return ipcRenderer.invoke("dialog-message", opts); },
+  pythonConfirmReply: function (res) { return ipcRenderer.invoke("python-confirm-reply", res); },
   onEvent: function (cb) { ipcRenderer.on("aura:event", function (_ev, data) { cb(data.kind, data.payload); }); },
 });

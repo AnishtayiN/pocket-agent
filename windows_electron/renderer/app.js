@@ -463,6 +463,13 @@ window.aura.onEvent(function (kind, payload) {
         setMascot("success");
       }
       break;
+    case "python-confirm":
+      if (payload && payload.requestId) {
+        confirmPythonRun(payload.code || "").then(function (decision) {
+          window.aura.pythonConfirmReply({ requestId: payload.requestId, allowed: decision.allowed, always: decision.always });
+        });
+      }
+      break;
     case "done":
       if (state.streamMsg) finishStreaming(payload.answer, payload.reasoning, payload.stopped, payload.seconds);
       else if (payload && payload.answer) addAgentBubble(payload.answer);
@@ -615,6 +622,43 @@ function confirmDialog(title, message) {
     actions.appendChild(btnNo);
     btnYes.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve(true); });
     btnNo.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve(false); });
+    backdrop.classList.remove("hidden");
+  });
+}
+
+function confirmPythonRun(code) {
+  return new Promise(function (resolve) {
+    const backdrop = $("dialog-backdrop");
+    $("dialog-title").textContent = "اجرای کد پایتون؟";
+    const body = $("dialog-body");
+    body.innerHTML = "";
+    const warn = document.createElement("div");
+    warn.className = "hint";
+    warn.textContent = "ایجنت می‌خواهد این کد را روی همین کامپیوتر اجرا کند. پیش از اجازه، کد را بخوان — کد می‌تواند فایل بخواند، بنویسد یا حذف کند.";
+    body.appendChild(warn);
+    const pre = document.createElement("pre");
+    pre.className = "py-confirm-code";
+    pre.textContent = code;
+    body.appendChild(pre);
+    const label = document.createElement("label");
+    label.className = "py-confirm-always";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    label.appendChild(box);
+    label.appendChild(document.createTextNode("همیشه برای این نشست اجازه بده"));
+    body.appendChild(label);
+    const actions = $("dialog-actions");
+    actions.innerHTML = "";
+    const btnYes = document.createElement("button");
+    btnYes.className = "glass-btn primary";
+    btnYes.textContent = "اجرا کن";
+    const btnNo = document.createElement("button");
+    btnNo.className = "glass-btn";
+    btnNo.textContent = "لغو";
+    actions.appendChild(btnYes);
+    actions.appendChild(btnNo);
+    btnYes.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve({ allowed: true, always: box.checked }); });
+    btnNo.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve({ allowed: false, always: false }); });
     backdrop.classList.remove("hidden");
   });
 }
