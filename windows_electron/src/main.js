@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, dialog, clipboard, shell } = require("elect
 const path = require("path");
 const fs = require("fs");
 const { loadJson, saveJson, APP_VERSION, workspaceDir } = require("./lib/storage");
+const { trimHistory } = require("./lib/history");
 const { Agent } = require("./lib/brain");
 const { isTrustedRendererUrl, externalUrl, workspaceFilePath } = require("./lib/security");
 let win = null, agent = null, stopFlag = false, running = false;
@@ -21,7 +22,7 @@ function createWindow() {
   win.once("ready-to-show", function () { win.show(); sendEvent("app-ready", APP_VERSION); if (process.env.AURA_SMOKE) runSmokeCheck(); if (process.env.AURA_SHOT) runScreenshot(); });
   win.on("focus", function () { sendEvent("focus-change", true); }); win.on("blur", function () { sendEvent("focus-change", false); }); win.on("closed", function () { win = null; });
 }
-function pushHistory(history) { while (history.length > 400) history.shift(); saveJson("history.json", history); }
+function pushHistory(history) { saveJson("history.json", trimHistory(history)); }
 function settings() { return loadJson("settings.json", { agent_name: "آورا" }); }
 ipcMain.handle("bootstrap", function () { const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", memory: loadJson("memory.json", []), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
 ipcMain.handle("send", async function (_ev, text) {
