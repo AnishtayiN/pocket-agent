@@ -626,7 +626,17 @@ function openDialog(title, buildBody) {
     actions.appendChild(btnOk);
     actions.appendChild(btnClose);
     buildBody(body, btnOk);
-    btnClose.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve(false); });
+    let settled = false;
+    function closeDialog(value) {
+      if (settled) return;
+      settled = true;
+      backdrop.classList.add("hidden");
+      resolve(value);
+    }
+    // شنوندهٔ btnOk بعد از buildBody ثبت می‌شود تا کالبک ذخیرهٔ فراخوان
+    // (مثل memorySave / agentRename) پیش از حل شدن Promise اجرا شده باشد.
+    btnOk.addEventListener("click", function () { closeDialog(true); });
+    btnClose.addEventListener("click", function () { closeDialog(false); });
     backdrop.classList.remove("hidden");
   });
 }
