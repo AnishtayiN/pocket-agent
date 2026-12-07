@@ -24,6 +24,7 @@ function systemPrompt(agentName, memoryFacts) {
     "- web_fetch {url}: خواندن کامل یک صفحه وب\n" +
     "- generate_image {prompt}: ساخت تصویر از توضیح انگلیسی\n" +
     "- run_python {code}: اجرای کد پایتون روی همین کامپیوتر و گرفتن خروجی؛ " +
+    "پیش از هر اجرا از کاربر اجازه گرفته می‌شود — اگر کاربر رد کرد کد اجرا نمی‌شود، پس راه دیگری پیشنهاد بده؛ " +
     "برای کدنویسی: کد را اجرا کن، اگر خطا داد اصلاح و دوباره اجرا کن\n" +
     "- write_file {name, content}: ذخیره فایل در پوشه کاری\n" +
     "- read_file {name}: خواندن فایل از پوشه کاری\n" +
@@ -51,5 +52,5 @@ class Agent{
   async executeTool(name,args){args=args||{};if(name==="remember"){const fact=(args.fact||"").toString().trim();if(fact&&!this.memory.includes(fact)){this.memory.push(fact);if(this.deps.saveMemory)this.deps.saveMemory(this.memory);}return"در حافظه ذخیره شد.";}if(name==="get_time")return formatLocalTime();const map=toolsMap(this.deps),fn=map[name];if(!fn)return"ابزار ناشناخته: "+name;try{return await fn(args);}catch(exc){return"خطای ابزار "+name+": "+(exc&&exc.message?exc.message:String(exc));}}
 }
 function formatLocalTime(){const d=new Date(),p=n=>(n<10?"0":"")+n;return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());}
-function toolsMap(deps){const openPath=deps&&deps.openPath;return{web_search:a=>tools.toolWebSearch(a),web_fetch:a=>tools.toolWebFetch(a),generate_image:a=>tools.toolGenerateImage(a,openPath),run_python:a=>tools.toolRunPython(a),write_file:a=>tools.toolWriteFile(a),read_file:a=>tools.toolReadFile(a),get_weather:a=>tools.toolGetWeather(a),get_exchange_rate:a=>tools.toolExchangeRate(a),wikipedia_summary:a=>tools.toolWikipedia(a)};}
+function toolsMap(deps){const openPath=deps&&deps.openPath;return{web_search:a=>tools.toolWebSearch(a),web_fetch:a=>tools.toolWebFetch(a),generate_image:a=>tools.toolGenerateImage(a,openPath),run_python:a=>tools.toolRunPython(a,deps&&deps.pythonGate),write_file:a=>tools.toolWriteFile(a),read_file:a=>tools.toolReadFile(a),get_weather:a=>tools.toolGetWeather(a),get_exchange_rate:a=>tools.toolExchangeRate(a),wikipedia_summary:a=>tools.toolWikipedia(a)};}
 module.exports={APP_NAME:"Aura",APP_VERSION, POLLINATIONS_CHAT,POLLINATIONS_MODEL,FALLBACK_CHAT,FALLBACK_MODEL,MAX_TOOL_ROUNDS,HTTP_TIMEOUT,TOOL_BLOCK_RE,systemPrompt,consumeSseLines,formatLocalTime,Agent};
