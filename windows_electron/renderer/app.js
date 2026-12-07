@@ -4,6 +4,7 @@
  * رشته‌های فارسی عین نسخهٔ پایتون/اندروید حفظ شده‌اند.
  */
 import { createMascot } from "./mascot.js";
+import { createSafeMarkdownRenderer } from "./safe-markdown.mjs";
 import * as THREE from "../node_modules/three/build/three.module.js";
 
 window.__APP_RAN = true;
@@ -179,7 +180,8 @@ function buildChips(suggestions) {
 
 /* ------------------------------------------------------------ مارک‌داون */
 const md = window.marked;
-md.setOptions({ breaks: true, gfm: true });
+const safeMarkdownRenderer = createSafeMarkdownRenderer();
+md.setOptions({ breaks: true, gfm: true, renderer: safeMarkdownRenderer });
 
 function renderMarkdown(text) {
   const html = md.parse(text || "");
@@ -225,22 +227,23 @@ function renderMarkdown(text) {
   return holder;
 }
 
-/* ------------------------------------------------------------ چت */
-function addMessageRow(role, who) {
-  const row = document.createElement("div");
-  row.className = "msg-row " + (role === "user" ? "user" : "agent");
-  const whoEl = document.createElement("div");
-  whoEl.className = "msg-who";
-  whoEl.textContent = who;
-  row.appendChild(whoEl);
-  $("messages").appendChild(row);
-  return row;
+/* ------------------------------------------------------------ اسکرول چت */
+function scrollBottom(force) {
+  const box = $("chat-scroll");
+  if (!force && box.scrollHeight - box.scrollTop - box.clientHeight > 160) return;
+  box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
 }
 
-function scrollBottom(force) {
-  const sc = $("chat-scroll");
-  const near = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 220;
-  if (near || force) sc.scrollTop = sc.scrollHeight;
+/* ------------------------------------------------------------ ردیف پیام */
+function addMessageRow(kind, who) {
+  const row = document.createElement("div");
+  row.className = "message-row " + kind;
+  const label = document.createElement("div");
+  label.className = "message-who";
+  label.textContent = who;
+  row.appendChild(label);
+  $("messages").appendChild(row);
+  return row;
 }
 
 function addUserMessage(text) {
@@ -284,7 +287,7 @@ function addAgentBubble(text, opts) {
   return { row: row, bub: bub, foot: foot };
 }
 
-/* ردیف ابزار: قرص با اسپینر ⠋⠙⠹ و ✓ سبز */
+/* ------------------------------------------------------------ ردیف ابزار: قرص با اسپینر ⠋⠙⠹ و ✓ سبز */
 function addToolRow(name) {
   const label = TOOL_LABELS[name] || name;
   const row = document.createElement("div");
@@ -313,67 +316,62 @@ function finishToolRow(row, name) {
   clearInterval(Number(row.dataset.timer));
   row.classList.add("done");
   const spin = row.querySelector(".tool-spinner");
-  const label = row.querySelector(".tool-label");
-  spin.textContent = "✓";
-  if (label) label.textContent = (TOOL_LABELS[name] || name);
+  if (spin) {
+    spin.textContent = "✓";
+    spin.classList.add("tool-ok");
+  }
+  const lab = row.querySelector(".tool-label");
+  if (lab && name && !TOOL_LABELS[name]) lab.textContent = name;
 }
 
-/* ------------------------------------------------------------ استریم */
-function startStreamingBubble() {
+/* ------------------------------------------------------------ پاسخ استریم */
+function startStreaming() {
+  if (state.streamMsg) return;
+  state.streaming = true;
   state.streamBuf = "";
-  state.streamReason = "";
-  state.toolCount = 0;
   const row = addMessageRow("agent", state.agentName);
   const bub = document.createElement("div");
-  bub.className = "bubble-agent";
-  const span = document.createElement("span");
-  span.className = "stream-text";
+  bub.className = "bubble-agent streaming";
+  const body = document.createElement("div");
+  body.className = "stream-body";
   const caret = document.createElement("span");
   caret.className = "stream-caret";
-  bub.appendChild(span);
-  bub.appendChild(caret);
+  body.appendChild(caret);
+  bub.appendChild(body);
   row.appendChild(bub);
-  state.streamMsg = { row: row, bub: bub, span: span, caret: caret, foot: null };
-  state.streaming = true;
-  scrollBottom();
-  return state.streamMsg;
+  state.streamMsg = { row: row, bub: bub, body: body, caret: caret };
 }
 
-function appendDelta(text) {
-  if (!state.streamMsg) startStreamingBubble();
-  state.streamBuf += text;
-  /* برای کارایی: بازرنگ‌آمیزی مارک‌داون هر ~۳۵۰ms */
-  const now = Date.now();
-  if (!appendDelta.last || now - appendDelta.last > 350) {
-    appendDelta.last = now;
-    const frag = renderMarkdown(state.streamBuf);
-    state.streamMsg.span.replaceChildren(frag);
-    scrollBottom();
-  } else {
-    state.streamMsg.span.textContent = state.streamBuf;
-  }
+function appendDelta(delta) {
+  if (!state.streamMsg) startStreaming();
+  state.streamBuf += delta;
+  const sm = state.streamMsg;
+  const nodes = renderMarkdown(state.streamBuf);
+  sm.body.replaceChildren(...Array.from(nodes.childNodes), sm.caret);
+  scrollBottom();
 }
 
 function finishStreaming(answer, reasoning, stopped, seconds) {
-  if (!state.streamMsg) return;
   const sm = state.streamMsg;
   state.streamMsg = null;
   state.streaming = false;
   sm.caret.remove();
-  sm.span.replaceChildren(renderMarkdown(answer));
+  const finalText = answer || state.streamBuf;
+  sm.body.replaceChildren(renderMarkdown(finalText));
+  sm.bub.classList.remove("streaming");
   const foot = document.createElement("div");
   foot.className = "msg-foot";
   const copyBtn = document.createElement("button");
   copyBtn.className = "foot-btn";
   copyBtn.textContent = "کپی پاسخ";
   copyBtn.addEventListener("click", function () {
-    navigator.clipboard.writeText(answer).then(function () { toast("کپی شد"); });
+    navigator.clipboard.writeText(finalText).then(function () { toast("کپی شد"); });
   });
   foot.appendChild(copyBtn);
   const speakBtn = document.createElement("button");
   speakBtn.className = "foot-btn";
   speakBtn.textContent = "🔊 خواندن با صدا";
-  speakBtn.addEventListener("click", function () { speakText(answer); });
+  speakBtn.addEventListener("click", function () { speakText(finalText); });
   foot.appendChild(speakBtn);
   if (reasoning) {
     const det = document.createElement("details");
@@ -422,6 +420,7 @@ function setBusy(busy) {
   $("btn-send").title = busy ? "توقف" : "ارسال";
   $("status-dot").classList.toggle("busy", busy);
   if (busy) {
+    state.toolCount = 0;
     if (state.sleepTimer) { clearTimeout(state.sleepTimer); state.sleepTimer = null; }
     state.seconds = 0;
     setStatusText("در حال فکر کردن…", true);
@@ -433,7 +432,6 @@ function setBusy(busy) {
   } else {
     clearInterval(state.secTimer);
     setStatusText("آماده");
-    setMascot("idle");
     scheduleSleep();
   }
 }
@@ -468,10 +466,15 @@ window.aura.onEvent(function (kind, payload) {
     case "done":
       if (state.streamMsg) finishStreaming(payload.answer, payload.reasoning, payload.stopped, payload.seconds);
       else if (payload && payload.answer) addAgentBubble(payload.answer);
+      setMascot(payload && payload.stopped ? "idle" : "success");
       setBusy(false);
       if (state.autoSpeak && payload && payload.answer) speakText(payload.answer);
       break;
     case "error":
+      if (state.activeTool) {
+        finishToolRow(state.activeTool.row, state.activeTool.name);
+        state.activeTool = null;
+      }
       if (state.streamMsg) {
         const sm = state.streamMsg;
         state.streamMsg = null;
@@ -501,295 +504,4 @@ window.aura.onEvent(function (kind, payload) {
   }
 });
 
-/* ------------------------------------------------------------ ورودی */
-function autosize() {
-  const el = $("entry");
-  el.style.height = "auto";
-  el.style.height = Math.min(el.scrollHeight, 180) + "px";
-}
-$("entry").addEventListener("input", autosize);
-$("entry").addEventListener("focus", function () { $("composer").classList.add("focused"); state.focusedComposer = true; });
-$("entry").addEventListener("blur", function () { $("composer").classList.remove("focused"); state.focusedComposer = false; });
-$("entry").addEventListener("keydown", function (ev) {
-  if (ev.key === "Enter" && !ev.shiftKey) {
-    ev.preventDefault();
-    doSend();
-  }
-});
-$("btn-send").addEventListener("click", function () {
-  if (state.busy) window.aura.stop();
-  else doSend();
-});
-$("btn-attach").addEventListener("click", async function () {
-  const res = await window.aura.attachFile();
-  if (res && res.ok) {
-    const note = "[محتوای فایل " + res.name + "]\n" + res.content + "\n\n";
-    $("entry").value = note + $("entry").value;
-    autosize();
-    $("entry").focus();
-    toast("فایل پیوست شد: " + res.name);
-  } else if (res && res.reason) {
-    toast(res.reason);
-  }
-});
-$("btn-paste").addEventListener("click", async function () {
-  const text = await window.aura.clipboardRead();
-  if (text && text.trim()) {
-    $("entry").value = text.trim() + "\n\n" + $("entry").value;
-    autosize();
-    $("entry").focus();
-    toast("از کلیپ‌بورد درج شد");
-  } else {
-    toast("کلیپ‌بورد متنی ندارد");
-  }
-});
-
-/* ------------------------------------------------------------ دکمه‌های هدر */
-$("btn-new").addEventListener("click", async function () {
-  if (!(await confirmDialog(
-    "گفت‌وگوی جدید",
-    "گفت‌وگوی فعلی از صفحه پاک شود؟ (تاریخچه ذخیره‌شده حذف می‌شود)"
-  ))) return;
-  await window.aura.newChat();
-  $("messages").innerHTML = "";
-  showWelcome(true);
-  toast("گفت‌وگوی جدید آماده است");
-  setMascot("success");
-});
-$("btn-export").addEventListener("click", async function () {
-  const res = await window.aura.exportChat();
-  if (res && res.ok) toast("خروجی ذخیره شد: " + res.path.split(/[\\/]/).pop());
-  else if (res && res.reason && res.reason !== "canceled") toast(res.reason);
-  else if (res && !res.ok && !res.reason) toast("گفتگویی برای خروجی گرفتن نیست");
-});
-$("btn-memory").addEventListener("click", openMemoryDialog);
-$("btn-name").addEventListener("click", openRenameDialog);
-$("btn-about").addEventListener("click", openAboutDialog);
-
-/* ------------------------------------------------------------ دیالوگ شیشه‌ای */
-function openDialog(title, buildBody) {
-  return new Promise(function (resolve) {
-    const backdrop = $("dialog-backdrop");
-    $("dialog-title").textContent = title;
-    const body = $("dialog-body");
-    body.innerHTML = "";
-    const actions = $("dialog-actions");
-    actions.innerHTML = "";
-    const btnOk = document.createElement("button");
-    btnOk.className = "glass-btn primary";
-    btnOk.textContent = "ذخیره";
-    const btnClose = document.createElement("button");
-    btnClose.className = "glass-btn";
-    btnClose.textContent = "بستن";
-    actions.appendChild(btnOk);
-    actions.appendChild(btnClose);
-    buildBody(body, btnOk);
-    btnClose.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve(false); });
-    backdrop.classList.remove("hidden");
-  });
-}
-
-function confirmDialog(title, message) {
-  return new Promise(function (resolve) {
-    const backdrop = $("dialog-backdrop");
-    $("dialog-title").textContent = title;
-    const body = $("dialog-body");
-    body.innerHTML = "";
-    const p = document.createElement("div");
-    p.textContent = message;
-    body.appendChild(p);
-    const actions = $("dialog-actions");
-    actions.innerHTML = "";
-    const btnYes = document.createElement("button");
-    btnYes.className = "glass-btn danger";
-    btnYes.textContent = "پاک کردن";
-    const btnNo = document.createElement("button");
-    btnNo.className = "glass-btn";
-    btnNo.textContent = "انصراف";
-    actions.appendChild(btnYes);
-    actions.appendChild(btnNo);
-    btnYes.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve(true); });
-    btnNo.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve(false); });
-    backdrop.classList.remove("hidden");
-  });
-}
-
-async function openMemoryDialog() {
-  const facts = await window.aura.memoryGet();
-  await openDialog("حافظه بلندمدت ایجنت", function (body, btnOk) {
-    const hint = document.createElement("div");
-    hint.className = "hint";
-    hint.textContent = "هر واقعیت درباره کاربر در یک خط — بین گفتگوها یادش می‌ماند:";
-    body.appendChild(hint);
-    const list = document.createElement("div");
-    list.className = "mem-list";
-    function renderList(items) {
-      list.innerHTML = "";
-      items.forEach(function (fact, idx) {
-        const item = document.createElement("div");
-        item.className = "mem-item";
-        const span = document.createElement("span");
-        span.className = "mem-fact";
-        span.textContent = fact;
-        const del = document.createElement("button");
-        del.className = "mem-del";
-        del.textContent = "✕";
-        del.title = "حذف از حافظه";
-        del.addEventListener("click", function () {
-          items.splice(idx, 1);
-          renderList(items);
-        });
-        item.appendChild(span);
-        item.appendChild(del);
-        list.appendChild(item);
-      });
-      if (!items.length) {
-        const empty = document.createElement("div");
-        empty.className = "hint";
-        empty.textContent = "(خالی — هنوز چیزی یادش نمانده)";
-        list.appendChild(empty);
-      }
-    }
-    const items = (facts || []).slice();
-    renderList(items);
-    body.appendChild(list);
-    btnOk.addEventListener("click", async function () {
-      const res = await window.aura.memorySave(items);
-      $("dialog-backdrop").classList.add("hidden");
-      toast("حافظه ذخیره شد (" + res.count + " مورد)");
-    });
-  });
-}
-
-async function openRenameDialog() {
-  const current = state.agentName;
-  await openDialog("نام ایجنت", function (body, btnOk) {
-    const input = document.createElement("input");
-    input.type = "text";
-    input.value = current;
-    input.maxLength = 40;
-    body.appendChild(input);
-    btnOk.addEventListener("click", async function () {
-      const res = await window.aura.agentRename(input.value);
-      state.agentName = res.agentName;
-      $("agent-title").textContent = res.agentName;
-      $("dialog-backdrop").classList.add("hidden");
-      toast("نام ایجنت شد: " + res.agentName);
-    });
-  });
-}
-
-function openAboutDialog() {
-  openDialog("درباره آورا", function (body, btnOk) {
-    body.classList.add("about-body");
-    btnOk.textContent = "بستن";
-    const wrap = document.createElement("div");
-    wrap.innerHTML =
-      '<div class="about-name">آورا — Aura v' + state.version + "</div>" +
-      '<div class="about-sub">دستیار هوشمند شخصی تو روی ویندوز</div>' +
-      '<div class="about-list">' +
-      "قابلیت‌ها:<br>" +
-      "• تحقیق زنده در وب با ذکر منابع و خواندن کامل صفحات<br>" +
-      "• اجرای واقعی پایتون روی همین کامپیوتر + نوشتن و خواندن فایل<br>" +
-      "• ساخت تصویر با هوش مصنوعی (باز شدن خودکار)<br>" +
-      "• آب‌وهوای زنده، نرخ ارز، خلاصه ویکی‌پدیا<br>" +
-      "• حافظه بلندمدت، پاسخ استریم زنده، حالت توقف<br><br>" +
-      "مغز: سرویس رایگان بدون کلید با پشتیبان خودکار.<br>" +
-      "داده‌ها در %APPDATA%\\Aura نگهداری می‌شوند.</div>";
-    body.appendChild(wrap);
-    btnOk.addEventListener("click", function () {
-      $("dialog-backdrop").classList.add("hidden");
-    });
-  });
-}
-
-/* ------------------------------------------------------------ صدا (TTS) */
-function speakText(text) {
-  if (!("speechSynthesis" in window)) {
-    toast("خواندن با صدا روی این سیستم پشتیبانی نمی‌شود");
-    return;
-  }
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(String(text).slice(0, 3000));
-  u.lang = "fa-IR";
-  const voices = speechSynthesis.getVoices();
-  const fa = voices.find(function (v) { return (v.lang || "").indexOf("fa") === 0; });
-  if (fa) u.voice = fa;
-  u.onstart = function () { openVoiceOverlay(true, text); };
-  u.onend = function () { openVoiceOverlay(false); setMascot("idle"); };
-  u.onerror = function () { openVoiceOverlay(false); toast("صدای فارسی روی این سیستم نصب نیست"); };
-  speechSynthesis.speak(u);
-}
-
-function openVoiceOverlay(show, text) {
-  const ov = $("voice-overlay");
-  if (show) {
-    if (!mascots.voice) {
-      mascots.voice = createMascot($("mascot-voice"), { THREE: THREE, onPoke: mascotPoke });
-      $("mascot-voice").dataset.mascot = "voice";
-      mascotObserver.observe($("mascot-voice"));
-    }
-    $("voice-text").textContent = text || "";
-    ov.classList.remove("hidden");
-    setMascot("speaking");
-  } else {
-    ov.classList.add("hidden");
-  }
-}
-$("btn-voice-stop").addEventListener("click", function () {
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
-  openVoiceOverlay(false);
-});
-$("voice-overlay").addEventListener("click", function (ev) {
-  if (ev.target === this) openVoiceOverlay(false);
-});
-
-/* ------------------------------------------------------------ توست */
-function toast(text) {
-  const el = $("toast");
-  el.textContent = text;
-  el.classList.remove("hidden");
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(function () { el.classList.add("hidden"); }, 2200);
-}
-
-/* ------------------------------------------------------------ شروع */
-async function boot() {
-  initParticles();
-  const data = await window.aura.bootstrap();
-  state.version = data.version;
-  state.agentName = data.agentName;
-  $("agent-title").textContent = state.agentName;
-  $("status-right").textContent = "آورا v" + data.version + " — داده‌ها در %APPDATA%\\Aura";
-  buildChips(data.suggestions);
-
-  /* بازپخش تاریخچه (عین پایتون) */
-  if (data.history && data.history.length) {
-    showWelcome(false);
-    for (const msg of data.history) {
-      if (msg.role === "user") addUserMessage(msg.content);
-      else addAgentBubble(msg.content || "");
-    }
-  } else {
-    showWelcome(true);
-  }
-
-  /* اسپلش ~۱ ثانیه، بدون معطلکردن کاربر */
-  setTimeout(function () {
-    $("splash").classList.add("gone");
-    mascots.splash.dispose();
-    $("app").classList.remove("hidden");
-    $("entry").focus();
-  }, 1050);
-}
-
-/* توابع UI برای سموک/اسکرین‌شات (فقط دسترسی DOM — هیچ Nodeای) */
-window.__ui = {
-  addUserMessage: addUserMessage,
-  addAgentBubble: addAgentBubble,
-  addToolRow: addToolRow,
-  finishToolRow: finishToolRow,
-  showWelcome: showWelcome,
-};
-
-boot();
+/* -----------
