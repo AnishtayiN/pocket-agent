@@ -471,25 +471,28 @@ window.aura.onEvent(function (kind, payload) {
       if (state.autoSpeak && payload && payload.answer) speakText(payload.answer);
       break;
     case "error":
-      if (state.activeTool) {
-        finishToolRow(state.activeTool.row, state.activeTool.name);
-        state.activeTool = null;
-      }
-      if (state.streamMsg) {
-        const sm = state.streamMsg;
-        state.streamMsg = null;
-        state.streaming = false;
-        sm.caret.remove();
-        if (state.streamBuf.trim()) {
-          sm.span.replaceChildren(renderMarkdown(state.streamBuf));
-          sm.bub.classList.add("error");
-        } else {
-          sm.row.remove();
+      try {
+        if (state.activeTool) {
+          finishToolRow(state.activeTool.row, state.activeTool.name);
+          state.activeTool = null;
         }
+        if (state.streamMsg) {
+          const sm = state.streamMsg;
+          state.streamMsg = null;
+          state.streaming = false;
+          sm.caret.remove();
+          if (state.streamBuf.trim()) {
+            sm.body.replaceChildren(renderMarkdown(state.streamBuf));
+            sm.bub.classList.add("error");
+          } else {
+            sm.row.remove();
+          }
+        }
+        addAgentBubble("خطا: " + payload, { error: true });
+        setMascot("error");
+      } finally {
+        setBusy(false);
       }
-      addAgentBubble("خطا: " + payload, { error: true });
-      setMascot("error");
-      setBusy(false);
       break;
     case "focus-change":
       state.focused = payload;
