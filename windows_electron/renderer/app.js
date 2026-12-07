@@ -705,7 +705,10 @@ async function openMemoryDialog() {
     btnOk.addEventListener("click", async function () {
       const res = await window.aura.memorySave(items);
       $("dialog-backdrop").classList.add("hidden");
-      toast("حافظه ذخیره شد (" + res.count + " مورد)");
+      let msg = "حافظه ذخیره شد (" + res.count + " مورد)";
+      if (res.truncated) msg += " — " + res.truncated + " مورد بلند کوتاه شد";
+      if (res.evicted) msg += " — " + res.evicted + " مورد قدیمی حذف شد";
+      toast(msg);
     });
   });
 }

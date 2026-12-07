@@ -6,6 +6,7 @@
  * داده‌ها عیناً از %APPDATA%\Aura خوانده/ذخیره می‌شوند.
  */
 const { loadJson, saveJson } = require("./lib/storage");
+const { sanitizeMemoryFacts } = require("./lib/memory");
 const { Agent } = require("./lib/brain");
 
 async function main() {
@@ -15,7 +16,9 @@ async function main() {
     process.exit(2);
   }
   const settings = loadJson("settings.json", { agent_name: "آورا" });
-  const memory = loadJson("memory.json", []);
+  /* سقف حافظه (Finding 9): مثل main.js — حافظهٔ قدیمیِ بی‌سقف هم
+     پیش از ورود به پرامپت سیستم به ۵۰ واقعیتِ ۲۰۰ کاراکتری بریده شود. */
+  const memory = sanitizeMemoryFacts(loadJson("memory.json", [])).facts;
   const history = loadJson("history.json", []);
   history.push({ role: "user", content: prompt });
 

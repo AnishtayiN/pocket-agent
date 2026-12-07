@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, dialog, clipboard, shell } = require("elect
 const path = require("path");
 const fs = require("fs");
 const { loadJson, saveJson, APP_VERSION, workspaceDir } = require("./lib/storage");
+const { sanitizeMemoryFacts } = require("./lib/memory");
 const { trimHistory } = require("./lib/history");
 const { Agent } = require("./lib/brain");
 const { createPythonGate } = require("./lib/python-gate");
@@ -39,12 +40,16 @@ function createWindow() {
 }
 function pushHistory(history) { saveJson("history.json", trimHistory(history)); }
 function settings() { return loadJson("settings.json", { agent_name: "آورا" }); }
-ipcMain.handle("bootstrap", function () { const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", memory: loadJson("memory.json", []), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
+/* حافظه بلندمدت (Finding 9): فایل قدیمیِ بزرگ‌تر از سقف با اولین خواندن
+   خودبه‌خود به سقف بریده و دوباره ذخیره می‌شود؛ همهٔ خواندن‌ها از این
+   مسیر می‌گذرند تا هیچ‌وقت حافظهٔ بی‌سقف وارد پرامپت سیستم نشود. */
+function loadMemory() { const raw = loadJson("memory.json", []); const s = sanitizeMemoryFacts(raw); if (s.changed) saveJson("memory.json", s.facts); return s.facts; }
+ipcMain.handle("bootstrap", function () { const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
 ipcMain.handle("send", async function (_ev, text) {
   if (running) return { ok: false, reason: "busy" }; running = true; stopFlag = false;
   const history = loadJson("history.json", []), s = settings(); history.push({ role: "user", content: String(text || "") }); const started = Date.now();
   try {
-    agent = new Agent(s, loadJson("memory.json", []), { pythonGate: pythonGate }); sendEvent("busy", true);
+    agent = new Agent(s, loadMemory(), { pythonGate: pythonGate }); sendEvent("busy", true);
     const result = await agent.run(history, function (kind, payload) { if (["delta", "reason", "tool", "tool_done"].includes(kind)) sendEvent(kind, payload); }, function () { return stopFlag; });
     history.push({ role: "assistant", content: result.answer }); pushHistory(history); sendEvent("done", { answer: result.answer, reasoning: result.reasoning, stopped: result.stopped, seconds: Math.round((Date.now() - started) / 1000) }); return { ok: true };
   } catch (err) { pushHistory(history); sendEvent("error", (err && err.message) || String(err)); return { ok: false, reason: (err && err.message) || String(err) }; }
@@ -54,8 +59,12 @@ ipcMain.handle("stop", function () { stopFlag = true; return { ok: true }; });
 ipcMain.handle("python-confirm-reply", function (_ev, res) { const r = res && pendingPythonConfirms.get(res.requestId); if (r) { pendingPythonConfirms.delete(res.requestId); r({ allowed: !!res.allowed, always: !!res.always }); } return { ok: true }; });
 ipcMain.handle("new-chat", function () { saveJson("history.json", []); return { ok: true }; });
 ipcMain.handle("history-get", function () { return loadJson("history.json", []); });
-ipcMain.handle("memory-get", function () { return loadJson("memory.json", []); });
-ipcMain.handle("memory-save", function (_ev, facts) { const clean = (Array.isArray(facts) ? facts : []).map(function (f) { return String(f || "").trim(); }).filter(Boolean); saveJson("memory.json", clean); return { ok: true, count: clean.length }; });
+ipcMain.handle("memory-get", function () { return loadMemory(); });
+/* سقف حافظه (Finding 9): حداکثر ۵۰ واقعیت، هر کدام حداکثر ۲۰۰ کاراکتر،
+   بدون تکراری؛ واقعیت جدیدِ بعد از سقف قدیمی‌ترین را بیرون می‌اندازد
+   (FIFO) و تعداد بریده/حذف‌شده‌ها در نتیجه گزارش می‌شود تا رابط کاربری
+   نشان دهد. */
+ipcMain.handle("memory-save", function (_ev, facts) { const s = sanitizeMemoryFacts(facts); saveJson("memory.json", s.facts); return { ok: true, count: s.facts.length, truncated: s.truncated, evicted: s.evicted, duplicates: s.duplicates }; });
 ipcMain.handle("agent-rename", function (_ev, name) { const s = settings(); s.agent_name = String(name || "").trim() || "آورا"; saveJson("settings.json", s); return { ok: true, agentName: s.agent_name }; });
 ipcMain.handle("export-chat", async function () {
   const history = loadJson("history.json", []); if (!history.length) return { ok: false, reason: "گفتگویی برای خروجی گرفتن نیست" };
