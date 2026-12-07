@@ -122,13 +122,18 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
   نرخ ارز کد ارزها به open.er-api.com و برای خلاصهٔ ویکی‌پدیا عنوان مقاله
   به wikipedia.org می‌رود.
 
-**به کدام سرویس‌ها (ویندوز و اندروید، یکسان):**
+**به کدام سرویس‌ها:**
+
+مگر جایی که «فقط اندروید» نوشته شده، سرویس‌ها در ویندوز و اندروید یکسان‌اند.
 
 | داده | سرویس |
 |---|---|
 | گفت‌وگو (اصلی) | Pollinations — `text.pollinations.ai` |
 | گفت‌وگو (پشتیبان، فقط وقتی اصلی جواب ندهد) | APIsFreeLLM — `api.apisfreellm.com` |
 | جست‌وجوی وب و خواندن صفحه | Keenable — `api.keenable.ai` |
+| جست‌وجوی وب (پشتیبان، فقط اندروید — وقتی Keenable جواب ندهد یا چیزی برنگرداند) | FreeSerp — `freeserp.ai` |
+| ساخت QR کد (فقط اندروید) | goqr.me — `api.qrserver.com` |
+| اعتبار و نظرات شرکت (فقط اندروید) | Trustburn — `api.trustburn.com` |
 | ساخت تصویر | Pollinations — `image.pollinations.ai` |
 | آب‌وهوا | wttr.in |
 | نرخ ارز | open.er-api.com |
