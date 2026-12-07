@@ -11,7 +11,7 @@ window.__APP_RAN = true;
 const $ = function (id) { return document.getElementById(id); };
 
 const state = {
-  version: "9.5.0",
+  version: "", // فقط از IPC (bootstrap) می‌آید؛ هیچ عدد نسخه‌ای اینجا هاردکد نمی‌شود (Finding 23)
   agentName: "آورا",
   busy: false,
   focused: true,

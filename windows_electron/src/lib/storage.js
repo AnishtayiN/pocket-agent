@@ -9,7 +9,13 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const APP_NAME = "Aura";
-const APP_VERSION = "9.5.1";
+/* نسخه فقط از package.json خوانده می‌شود (Finding 23): تنها منبع حقیقت
+   برای نمایش نسخه؛ هیچ عدد نسخه‌ای اینجا هاردکد نمی‌شود. اگر خواندن
+   ممکن نشد، رشتهٔ خالی می‌ماند تا هیچ‌وقت نسخهٔ کهنه نشان داده نشود. */
+let APP_VERSION = "";
+try {
+  APP_VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "package.json"), "utf8")).version || "";
+} catch (_e) { APP_VERSION = ""; }
 function dataDir() {
   const base = process.env.AURA_DATA_DIR || process.env.APPDATA || os.homedir();
   const p = path.join(base, APP_NAME);
