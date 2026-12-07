@@ -4,6 +4,7 @@ const { app, BrowserWindow, ipcMain, dialog, clipboard, shell } = require("elect
 const path = require("path");
 const fs = require("fs");
 const { loadJson, saveJson, APP_VERSION, workspaceDir } = require("./lib/storage");
+const { loadStrings } = require("./lib/strings");
 const { sanitizeMemoryFacts } = require("./lib/memory");
 const { trimHistory } = require("./lib/history");
 const { Agent } = require("./lib/brain");
@@ -48,7 +49,7 @@ function settings() { return loadJson("settings.json", { agent_name: "آورا" 
    خودبه‌خود به سقف بریده و دوباره ذخیره می‌شود؛ همهٔ خواندن‌ها از این
    مسیر می‌گذرند تا هیچ‌وقت حافظهٔ بی‌سقف وارد پرامپت سیستم نشود. */
 function loadMemory() { const raw = loadJson("memory.json", []); const s = sanitizeMemoryFacts(raw); if (s.changed) saveJson("memory.json", s.facts); return s.facts; }
-ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", autoSpeak: s.auto_speak === true, memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
+ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", autoSpeak: s.auto_speak === true, toolLabels: loadStrings().toolLabels, memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
 ipcMain.handle("send", async function (ev, text) {
   guardIpc(ev);
   if (running) return { ok: false, reason: "busy" }; running = true; stopFlag = false;

@@ -28,19 +28,9 @@ const state = {
   sleepTimer: null,
 };
 
-const TOOL_LABELS = {
-  web_search: "جستجوی وب",
-  web_fetch: "خواندن صفحه",
-  generate_image: "ساخت تصویر",
-  run_python: "اجرای کد پایتون",
-  write_file: "ذخیره فایل",
-  read_file: "خواندن فایل",
-  get_weather: "آب‌وهوا",
-  get_exchange_rate: "نرخ ارز",
-  wikipedia_summary: "ویکی‌پدیا",
-  remember: "ذخیره در حافظه",
-  get_time: "ساعت",
-};
+/* برچسب‌های ابزار — از bootstrap می‌آیند (strings/fa.json از مسیر main)؛
+   پیش از رسیدن bootstrap خالی است و addToolRow به نام ابزار برمی‌گردد. */
+let TOOL_LABELS = {};
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
@@ -973,6 +963,7 @@ async function boot() {
   state.version = data.version;
   state.agentName = data.agentName;
   state.autoSpeak = data.autoSpeak === true;
+  TOOL_LABELS = data.toolLabels || {};
   $("agent-title").textContent = state.agentName;
   $("status-right").textContent = "آورا v" + data.version + " — داده‌ها در %APPDATA%\\Aura";
   buildChips(data.suggestions);
