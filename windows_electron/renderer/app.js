@@ -76,7 +76,6 @@ const mascotObserver = new IntersectionObserver(function (entries) {
   const el = $(id);
   if (el) mascotObserver.observe(el);
 });
-document.querySelectorAll("[data-mascot]");
 
 function setMascot(mode, data) {
   Object.keys(mascots).forEach(function (k) {
