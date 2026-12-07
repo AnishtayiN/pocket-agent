@@ -8,6 +8,7 @@ const { trimHistory } = require("./lib/history");
 const { Agent } = require("./lib/brain");
 const { createPythonGate } = require("./lib/python-gate");
 const { isTrustedRendererUrl, externalUrl, workspaceFilePath, isExecutablePath } = require("./lib/security");
+const { readAttachedFile } = require("./lib/attach");
 let win = null, agent = null, stopFlag = false, running = false;
 /* گیت تأیید پایتون (Finding 5): اجازهٔ «همیشه برای این نشست» فقط در
    حافظهٔ همین اجرای برنامه می‌ماند؛ با بستن برنامه از بین می‌رود. */
@@ -62,7 +63,7 @@ ipcMain.handle("export-chat", async function () {
   if (res.canceled || !res.filePath) return { ok: false, reason: "canceled" };
   try { const name = settings().agent_name || "آورا", now = new Date(), pad = n => (n < 10 ? "0" : "") + n; let out = "گفتگو با " + name + " — آورا v" + APP_VERSION + "\n" + now.getFullYear()+"/"+pad(now.getMonth()+1)+"/"+pad(now.getDate())+" "+pad(now.getHours())+":"+pad(now.getMinutes())+"\n\n"; for (const msg of history) out += "["+(msg.role === "user" ? "شما" : name)+"]\n"+(msg.content||"")+"\n\n"; fs.writeFileSync(res.filePath,out,"utf8"); return { ok:true,path:res.filePath }; } catch (exc) { return { ok:false,reason:"ذخیره خروجی ممکن نشد: "+exc.message }; }
 });
-ipcMain.handle("attach-file", async function () { const res = await dialog.showOpenDialog(win,{title:"پیوست فایل",properties:["openFile"]}); if(res.canceled||!res.filePaths.length)return {ok:false}; const p=res.filePaths[0]; try { const content=fs.readFileSync(p,"utf8"); return {ok:true,name:path.basename(p),content:content.slice(0,15000)}; } catch(exc){return {ok:false,reason:"خواندن فایل ممکن نشد: "+exc.message};} });
+ipcMain.handle("attach-file", async function () { const res = await dialog.showOpenDialog(win,{title:"پیوست فایل",properties:["openFile"]}); if(res.canceled||!res.filePaths.length)return {ok:false}; const p=res.filePaths[0]; try { return readAttachedFile(p); } catch(exc){return {ok:false,reason:"خواندن فایل ممکن نشد: "+exc.message};} });
 ipcMain.handle("clipboard-read", function () { return clipboard.readText() || ""; });
 ipcMain.handle("open-external", async function (_ev, raw) { const url=externalUrl(raw); if(!url)return {ok:false,reason:"نشانی امن و معتبری نیست"}; const error=await shell.openExternal(url); return error?{ok:false,reason:error}:{ok:true}; });
 ipcMain.handle("open-path", async function (_ev, p) { const safePath=workspaceFilePath(p,workspaceDir()); if(!safePath)return {ok:false,reason:"مسیر فایل خارج از فضای کاری مجاز است"}; if(isExecutablePath(safePath))return {ok:false,reason:"باز کردن فایل‌های اجرایی از اینجا مجاز نیست"}; const error=await shell.openPath(safePath); return error?{ok:false,reason:error}:{ok:true}; });
