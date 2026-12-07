@@ -8,7 +8,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/brain.test.js && node test/security.test.js && node test/renderer-security.test.js && node test/renderer-stream-error.test.js && node test/renderer-stream-throttle.test.js && node test/renderer-open-dialog.test.js && node test/renderer-empty-answer.test.js && node test/main-ready-to-show.test.js && node test/python-gate.test.js && node test/open-path-gate.test.js && node test/attach-file.test.js && node test/memory.test.js && node test/ipc-sender.test.js && node test/about-dialog-xss.test.js && node test/tool-blocks.test.js && node test/vendor.test.js && node test/renderer-auto-speak.test.js && node test/renderer-version.test.js && node test/renderer-particle-raf.test.js && node test/renderer-mascot-dispose.test.js && node test/integrity.test.js && node test/strings.test.js",
+    "test": "node test/brain.test.js && node test/security.test.js && node test/renderer-security.test.js && node test/renderer-stream-error.test.js && node test/renderer-stream-throttle.test.js && node test/renderer-open-dialog.test.js && node test/renderer-empty-answer.test.js && node test/main-ready-to-show.test.js && node test/main-auto-update.test.js && node test/python-gate.test.js && node test/open-path-gate.test.js && node test/attach-file.test.js && node test/memory.test.js && node test/ipc-sender.test.js && node test/about-dialog-xss.test.js && node test/tool-blocks.test.js && node test/vendor.test.js && node test/renderer-auto-speak.test.js && node test/renderer-version.test.js && node test/renderer-particle-raf.test.js && node test/renderer-mascot-dispose.test.js && node test/integrity.test.js && node test/strings.test.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -23,12 +23,18 @@
     "prettier": "^3.10.2"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "marked": "^18.4.0",
     "three": "^0.187.0"
   },
   "build": {
     "appId": "com.anishtayin.aura",
     "productName": "Aura",
+    "publish": {
+      "provider": "github",
+      "owner": "AnishtayiN",
+      "repo": "pocket-agent"
+    },
     "directories": {
       "output": "dist"
     },

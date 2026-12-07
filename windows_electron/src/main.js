@@ -1,6 +1,15 @@
 "use strict";
 /* آورا — فرایند اصلی Electron؛ همهٔ دسترسی‌ها از IPC محدود عبور می‌کنند. */
 const { app, BrowserWindow, ipcMain, dialog, clipboard, shell } = require("electron");
+/* به‌روزرسانی خودکار (Finding 37): electron-updater با فید GitHub Releases.
+   require محافظت‌شده است — اگر ماژول نباشد یا خراب باشد، راه‌اندازی هرگز
+   به به‌روزرسانی وابسته نمی‌شود و برنامه بدون آن بالا می‌آید. */
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require("electron-updater"));
+} catch (_e) {
+  console.error("به‌روزرسانی خودکار در دسترس نیست:", _e && _e.message);
+}
 const path = require("path");
 const fs = require("fs");
 const { loadJson, saveJson, APP_VERSION, workspaceDir } = require("./lib/storage");
@@ -87,4 +96,38 @@ ipcMain.handle("clipboard-read", function (ev) { guardIpc(ev); return clipboard.
 ipcMain.handle("open-external", async function (ev, raw) { guardIpc(ev); const url=externalUrl(raw); if(!url)return {ok:false,reason:"نشانی امن و معتبری نیست"}; const error=await shell.openExternal(url); return error?{ok:false,reason:error}:{ok:true}; });
 ipcMain.handle("open-path", async function (ev, p) { guardIpc(ev); const safePath=workspaceFilePath(p,workspaceDir()); if(!safePath)return {ok:false,reason:"مسیر فایل خارج از فضای کاری مجاز است"}; if(isExecutablePath(safePath))return {ok:false,reason:"باز کردن فایل‌های اجرایی از اینجا مجاز نیست"}; const error=await shell.openPath(safePath); return error?{ok:false,reason:error}:{ok:true}; });
 ipcMain.handle("dialog-message", async function (ev, opts) { guardIpc(ev); await dialog.showMessageBox(win,{type:opts&&opts.type==="error"?"error":"info",title:(opts&&opts.title)||"آورا",message:(opts&&opts.message)||""}); return {ok:true}; });
-app.whenReady().then(createWindow); app.on("window-all-closed", function () { if (process.platform !== "darwin") app.quit(); }); app.on("activate", function () { if (BrowserWindow.getAllWindows().length===0) createWindow(); });
+/* به‌روزرسانی خودکار (Finding 37): دقیقاً یک بار در هر اجرا، بعد از
+   ساخته‌شدن پنجره. checkForUpdates (نه checkForUpdatesAndNotify) انتخاب
+   شده است چون نسخهٔ دوم در 6.x بعد از دانلود، یک اعلان سیستمی انگلیسی هم
+   نشان می‌دهد و با دیالوگ فارسی ما دو اعلان می‌شد؛ اینجا فقط دیالوگ
+   فارسی نشان داده می‌شود. دانلود در پس‌زمینه انجام می‌شود؛ نصب فقط با
+   تأیید کاربر (quitAndInstall) و autoInstallOnAppQuit خاموش است تا
+   «بعداً» غافلگیرکننده نباشد. خطا فقط ثبت می‌شود — آفلاین بودن یا نبود
+   انتشار تازه، طبیعی است و دیالوگ خطا نشان داده نمی‌شود. */
+function setupAutoUpdate() {
+  if (!autoUpdater) return;
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.on("update-downloaded", function () {
+    dialog.showMessageBox(win, {
+      type: "info",
+      title: "به‌روزرسانی آورا",
+      message: "نسخهٔ جدید آماده است. برای نصب آن، برنامه راه‌اندازی مجدد می‌شود.",
+      buttons: ["نصب و راه‌اندازی مجدد", "بعداً"],
+      defaultId: 0,
+      cancelId: 1,
+    }).then(function (res) {
+      if (res && res.response === 0) autoUpdater.quitAndInstall();
+    });
+  });
+  autoUpdater.on("error", function (err) {
+    console.error("بررسی به‌روزرسانی ناموفق بود:", err && err.message);
+  });
+  try {
+    const p = autoUpdater.checkForUpdates();
+    if (p && typeof p.catch === "function") p.catch(function (err) { console.error("بررسی به‌روزرسانی ناموفق بود:", err && err.message); });
+  } catch (err) {
+    console.error("بررسی به‌روزرسانی ناموفق بود:", err && err.message);
+  }
+}
+app.whenReady().then(function () { createWindow(); setupAutoUpdate(); }); app.on("window-all-closed", function () { if (process.platform !== "darwin") app.quit(); }); app.on("activate", function () { if (BrowserWindow.getAllWindows().length===0) createWindow(); });
