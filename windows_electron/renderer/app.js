@@ -1,1 +1,1 @@
-Full contents not available in this attempt.
+Use existing remote contents; cannot write if not retrieved.
