@@ -26,6 +26,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const Module = require("module");
+const { pathToFileURL } = require("url");
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aura-memory-"));
 process.env.AURA_DATA_DIR = tmpDir;
@@ -214,12 +215,13 @@ async function main() {
   const memorySave = stub.handlers["memory-save"];
   const memoryGet = stub.handlers["memory-get"];
   const bootstrap = stub.handlers["bootstrap"];
+  const trustedEvent = { senderFrame: { url: pathToFileURL(path.resolve(__dirname, "..", "renderer", "index.html")).href } };
   assert.ok(typeof memorySave === "function", "هندلر memory-save باید در main.js ثبت شده باشد");
   assert.ok(typeof memoryGet === "function", "هندلر memory-get باید در main.js ثبت شده باشد");
   assert.ok(typeof bootstrap === "function", "هندلر bootstrap باید در main.js ثبت شده باشد");
 
   await ok("هندلر memory-save: ۵۵ واقعیت → ۵۰ تا ذخیره می‌شود و نتیجه می‌گوید", async function () {
-    const res = await memorySave(null, factList(55));
+    const res = await memorySave(trustedEvent, factList(55));
     assert.strictEqual(res.ok, true);
     assert.strictEqual(res.count, 50);
     assert.strictEqual(res.evicted, 5);
@@ -229,7 +231,7 @@ async function main() {
     assert.strictEqual(stored[49], "واقعیت 54");
   });
   await ok("هندلر memory-save: واقعیت بلند بریده و تکراری حذف می‌شود", async function () {
-    const res = await memorySave(null, ["x".repeat(500), "تکراری", "تکراری", "سالم"]);
+    const res = await memorySave(trustedEvent, ["x".repeat(500), "تکراری", "تکراری", "سالم"]);
     assert.strictEqual(res.ok, true);
     assert.strictEqual(res.count, 3);
     assert.strictEqual(res.truncated, 1);
@@ -240,7 +242,7 @@ async function main() {
   });
   await ok("فایل قدیمیِ ۶۰ تایی با اولین memory-get خودبه‌خود به ۵۰ بریده می‌شود", async function () {
     saveJson("memory.json", factList(60));
-    const got = await memoryGet(null);
+    const got = await memoryGet(trustedEvent);
     assert.strictEqual(got.length, 50);
     assert.strictEqual(got[0], "واقعیت 10");
     assert.strictEqual(got[49], "واقعیت 59");
@@ -249,7 +251,7 @@ async function main() {
   });
   await ok("bootstrap هم حافظهٔ قدیمیِ بزرگ را ترمیم‌شده برمی‌گرداند", async function () {
     saveJson("memory.json", factList(60));
-    const res = await bootstrap(null);
+    const res = await bootstrap(trustedEvent);
     assert.strictEqual(res.memory.length, 50);
     assert.strictEqual(loadJson("memory.json", []).length, 50);
   });

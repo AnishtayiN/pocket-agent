@@ -18,6 +18,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const Module = require("module");
+const { pathToFileURL } = require("url");
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "aura-open-path-"));
 process.env.AURA_DATA_DIR = tmpDir;
@@ -131,45 +132,47 @@ async function main() {
   }
   for (let i = 0; i < 5; i++) await new Promise(function (r) { setImmediate(r); });
   const openPathHandler = stub.handlers["open-path"];
+  /* Finding 10: هندلرها فقط event رندررِ معتبر را می‌پذیرند؛ این تست‌ها رندررِ واقعی را شبیه‌سازی می‌کنند. */
+  const trustedEvent = { senderFrame: { url: pathToFileURL(path.resolve(__dirname, "..", "renderer", "index.html")).href } };
   assert.ok(typeof openPathHandler === "function", "هندلر open-path باید در main.js ثبت شده باشد");
 
   await ok("هندلر: فایل .exe داخل فضای کاری هرگز به shell.openPath نمی‌رسد", async function () {
     stub.openPathCalls.length = 0;
-    const res = await openPathHandler(null, path.join(workspace, "evil.exe"));
+    const res = await openPathHandler(trustedEvent, path.join(workspace, "evil.exe"));
     assert.strictEqual(stub.openPathCalls.length, 0, "shell.openPath نباید صدا زده شود");
     assert.strictEqual(res.ok, false);
     assert.ok(typeof res.reason === "string" && res.reason.length > 0, "پیام رد باید فارسی و غیرخالی باشد");
   });
   await ok("هندلر: .BAT با حروف بزرگ هم رد می‌شود و shell.openPath صدا نمی‌خورد", async function () {
     stub.openPathCalls.length = 0;
-    const res = await openPathHandler(null, path.join(workspace, "evil.BAT"));
+    const res = await openPathHandler(trustedEvent, path.join(workspace, "evil.BAT"));
     assert.strictEqual(stub.openPathCalls.length, 0, "shell.openPath نباید صدا زده شود");
     assert.strictEqual(res.ok, false);
   });
   await ok("هندلر: فایل اجرایی بیرون از فضای کاری هم باز نمی‌شود", async function () {
     stub.openPathCalls.length = 0;
-    const res = await openPathHandler(null, path.join(os.tmpdir(), "outside.exe"));
+    const res = await openPathHandler(trustedEvent, path.join(os.tmpdir(), "outside.exe"));
     assert.strictEqual(stub.openPathCalls.length, 0, "shell.openPath نباید صدا زده شود");
     assert.strictEqual(res.ok, false);
   });
   await ok("هندلر: فایل بی‌خطر (.png) مثل قبل باز می‌شود", async function () {
     stub.openPathCalls.length = 0;
     const target = path.join(workspace, "pic.png");
-    const res = await openPathHandler(null, target);
+    const res = await openPathHandler(trustedEvent, target);
     assert.strictEqual(res.ok, true);
     assert.deepStrictEqual(stub.openPathCalls, [target]);
   });
   await ok("هندلر: file.exe.txt آزاد است و باز می‌شود", async function () {
     stub.openPathCalls.length = 0;
     const target = path.join(workspace, "file.exe.txt");
-    const res = await openPathHandler(null, target);
+    const res = await openPathHandler(trustedEvent, target);
     assert.strictEqual(res.ok, true);
     assert.deepStrictEqual(stub.openPathCalls, [target]);
   });
   await ok("هندلر: evil.exe. و evil.exe  و evil.BAT. رد می‌شوند و shell.openPath صدا نمی‌خورد", async function () {
     for (const name of ["evil.exe.", "evil.exe ", "evil.BAT."]) {
       stub.openPathCalls.length = 0;
-      const res = await openPathHandler(null, path.join(workspace, name));
+      const res = await openPathHandler(trustedEvent, path.join(workspace, name));
       assert.strictEqual(stub.openPathCalls.length, 0, name + ": shell.openPath نباید صدا زده شود");
       assert.strictEqual(res.ok, false, name + ": باید رد شود");
     }

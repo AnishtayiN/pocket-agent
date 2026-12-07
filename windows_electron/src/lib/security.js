@@ -9,6 +9,16 @@ function isTrustedRendererUrl(candidate, expectedFile) {
     return actual.protocol === "file:" && actual.pathname === expected.pathname && !actual.search && !actual.hash;
   } catch (_err) { return false; }
 }
+/* گیت فرستندهٔ IPC (Finding 10): فقط رندررِ خود برنامه (renderer/index.html)
+   اجازهٔ فراخوانی هندلرهای IPC را دارد؛ فریم خارجی یا نبودِ فریم رد می‌شود.
+   fail-closed: نبودِ event یا senderFrame هم رد می‌شود، نه آزاد.
+   همان isTrustedRendererUrl ملاک است — تعریف دومی از «معتبر» ساخته نشده. */
+const IPC_SENDER_DENIED = "فرستندهٔ IPC معتبر نیست";
+function assertTrustedIpcSender(event, expectedFile) {
+  if (!event || !event.senderFrame || !isTrustedRendererUrl(event.senderFrame.url, expectedFile)) {
+    throw new Error(IPC_SENDER_DENIED);
+  }
+}
 function externalUrl(raw) {
   try {
     const url = new URL(String(raw || ""));
@@ -40,4 +50,4 @@ function isExecutablePath(filePath) {
     return EXECUTABLE_EXTENSIONS.has(path.extname(normalized).toLowerCase());
   } catch (_err) { return false; }
 }
-module.exports = { isTrustedRendererUrl, externalUrl, workspaceFilePath, isExecutablePath };
+module.exports = { isTrustedRendererUrl, externalUrl, workspaceFilePath, isExecutablePath, assertTrustedIpcSender, IPC_SENDER_DENIED };

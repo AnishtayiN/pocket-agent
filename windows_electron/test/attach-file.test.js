@@ -22,6 +22,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const Module = require("module");
+const { pathToFileURL } = require("url");
 
 const { readAttachedFile, ATTACH_MAX_BYTES, ATTACH_BINARY_PROBE_BYTES } = require("../src/lib/attach");
 
@@ -134,6 +135,7 @@ async function main() {
   try { require("../src/main"); } finally { Module._load = origLoad; }
   for (let i = 0; i < 5; i++) await new Promise(function (r) { setImmediate(r); });
   const attachHandler = handlers["attach-file"];
+  const trustedEvent = { senderFrame: { url: pathToFileURL(path.resolve(__dirname, "..", "renderer", "index.html")).href } };
   assert.ok(typeof attachHandler === "function", "هندلر attach-file باید در main.js ثبت شده باشد");
 
   await ok("هندلر: فایل بزرگ‌تر از ۲ مگابایت با پیام فارسی رد می‌شود", async function () {
@@ -143,7 +145,7 @@ async function main() {
     fs.ftruncateSync(fd, ATTACH_MAX_BYTES + 1);
     fs.closeSync(fd);
     nextFile = p;
-    const res = await attachHandler();
+    const res = await attachHandler(trustedEvent);
     assert.strictEqual(res.ok, false);
     assert.match(res.reason, /۲ مگابایت/);
   });
@@ -152,7 +154,7 @@ async function main() {
     const p = path.join(tmpDir, "note.txt");
     fs.writeFileSync(p, "سلام دنیا", "utf8");
     nextFile = p;
-    const res = await attachHandler();
+    const res = await attachHandler(trustedEvent);
     assert.strictEqual(res.ok, true);
     assert.strictEqual(res.name, "note.txt");
     assert.strictEqual(res.content, "سلام دنیا");
