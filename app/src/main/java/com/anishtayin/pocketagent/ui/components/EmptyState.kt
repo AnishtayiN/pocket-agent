@@ -1,6 +1,7 @@
 package com.anishtayin.pocketagent.ui.components
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,7 +93,7 @@ internal fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier
         Suggestion("چراغ‌قوه رو روشن کن", Icons.Filled.FlashlightOn),
         Suggestion("یه تحقیق کامل درباره سیاه‌چاله‌ها بکن", Icons.Filled.Public)
     )
-    val emptyScroll = rememberScrollState()
+    val emptyScroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
     // gentle parallax tilt of the hero orb as the empty page scrolls
     // (scaled for AuraOrb, which multiplies by 7°/11° per tilt unit)
     val orbTilt by remember {

@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +69,7 @@ import java.io.File
 @Composable
 internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
     val p = LocalPalette.current
-    var nameField by remember { mutableStateOf(viewModel.agentName.value) }
+    var nameField by rememberSaveable { mutableStateOf(viewModel.agentName.value) }
     val memories = viewModel.memoryEntries.toList()
     val mode by viewModel.themeMode
     val autoSpeak by viewModel.autoSpeak

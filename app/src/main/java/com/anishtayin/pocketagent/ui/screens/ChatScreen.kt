@@ -34,8 +34,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,7 +97,7 @@ internal fun ChatScreen(viewModel: AgentViewModel, onOpenSettings: () -> Unit) {
     val messages = viewModel.messages
     val busy by viewModel.isBusy
     val processing by viewModel.isProcessing
-    val listState = rememberLazyListState()
+    val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val streaming by viewModel.streamingText
     val itemCount = messages.size + if (busy) 1 else 0
@@ -123,7 +124,7 @@ internal fun ChatScreen(viewModel: AgentViewModel, onOpenSettings: () -> Unit) {
     // the header floats up a shadow as soon as content scrolls beneath it
     val headerElevated by remember { derivedStateOf { listState.canScrollBackward } }
     val scope = rememberCoroutineScope()
-    var showClearDialog by remember { mutableStateOf(false) }
+    var showClearDialog by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Color.Transparent,

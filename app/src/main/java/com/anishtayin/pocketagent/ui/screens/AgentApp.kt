@@ -11,7 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
@@ -56,7 +56,7 @@ fun AgentApp(viewModel: AgentViewModel) {
             LocalLayoutDirection provides LayoutDirection.Rtl
         ) {
             StartFlow(viewModel = viewModel, p = palette) {
-                var showSettings by remember { mutableStateOf(false) }
+                var showSettings by rememberSaveable { mutableStateOf(false) }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

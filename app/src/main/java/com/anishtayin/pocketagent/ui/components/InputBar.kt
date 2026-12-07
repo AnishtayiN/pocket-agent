@@ -46,6 +46,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,8 +84,8 @@ internal fun InputBar(viewModel: AgentViewModel) {
     val busy by viewModel.isBusy
     val processing by viewModel.isProcessing
     val listening by viewModel.isListening
-    var input by remember { mutableStateOf("") }
-    var menuOpen by remember { mutableStateOf(false) }
+    var input by rememberSaveable { mutableStateOf("") }
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
 
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -96,7 +97,9 @@ internal fun InputBar(viewModel: AgentViewModel) {
 
     // Camera capture needs no CAMERA permission when we hand the intent a
     // FileProvider URI to write into.
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    // Uri is Parcelable, so rememberSaveable keeps the pending capture
+    // target across a process death between launch and result.
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.TakePicture()
     ) { ok ->
