@@ -25,20 +25,42 @@ jobs:
           chmod +x gradlew
           ./gradlew test --no-daemon
 
-      - name: Generate release keystore
+      # Signing key: prefer the persistent release keystore from GitHub
+      # Secrets (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
+      # ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD). Until the owner adds
+      # those secrets, fall back to a fresh temporary keystore exactly as
+      # before, so the build stays green. The hardcoded `pocketagent`
+      # values below belong ONLY to that throwaway fallback keystore.
+      - name: Prepare release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/release.keystore" \
-            -storepass pocketagent -keypass pocketagent \
-            -alias pocket -keyalg RSA -keysize 2048 -validity 3650 \
-            -dname "CN=Pocket Agent, O=AnishtayiN"
+          if [ -n "$KEYSTORE_B64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is set but one of ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS or ANDROID_KEY_PASSWORD is missing. Set all four secrets, or remove all of them to use the temporary keystore."
+              exit 1
+            fi
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "::notice::Signing with the persistent release keystore from GitHub Secrets."
+          else
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/release.keystore" \
+              -storepass pocketagent -keypass pocketagent \
+              -alias pocket -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=Pocket Agent, O=AnishtayiN"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not set — signing with a temporary keystore. Users will need to uninstall before updating."
+          fi
 
       - name: Build release APK
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
-          KEYSTORE_PASSWORD: pocketagent
-          KEY_ALIAS: pocket
-          KEY_PASSWORD: pocketagent
+          # Secrets when set; the temporary-keystore values otherwise.
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'pocketagent' }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'pocket' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || 'pocketagent' }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
