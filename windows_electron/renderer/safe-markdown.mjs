@@ -1,4 +1,4 @@
-import { Renderer } from "../node_modules/marked/lib/marked.esm.js";
+import { Renderer } from "./vendor/marked.esm.js";
 
 function escapeHtml(value) {
   return String(value || "").replace(/[&<>\"']/g, function (ch) {
