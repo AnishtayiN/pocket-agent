@@ -19,7 +19,7 @@ function createWindow() {
   win.webContents.on("will-navigate", function (event, url) { if (!isTrustedRendererUrl(url, rendererPath)) event.preventDefault(); });
   win.webContents.on("will-attach-webview", function (event) { event.preventDefault(); });
   win.loadFile(rendererPath);
-  win.once("ready-to-show", function () { win.show(); sendEvent("app-ready", APP_VERSION); if (process.env.AURA_SMOKE) runSmokeCheck(); if (process.env.AURA_SHOT) runScreenshot(); });
+  win.once("ready-to-show", function () { win.show(); sendEvent("app-ready", APP_VERSION); });
   win.on("focus", function () { sendEvent("focus-change", true); }); win.on("blur", function () { sendEvent("focus-change", false); }); win.on("closed", function () { win = null; });
 }
 function pushHistory(history) { saveJson("history.json", trimHistory(history)); }
