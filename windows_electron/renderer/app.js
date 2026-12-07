@@ -44,6 +44,11 @@ const TOOL_LABELS = {
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+/* پیام پاسخ خالی (Finding 17): وقتی مدل متن خالی برگرداند و هیچ ابزاری هم
+   اجرا نشده، به‌جای سکوت کامل این حباب خطا نشان داده می‌شود. بدون تلاش مجدد
+   خودکار — اگر سرویس مداوم خالی برگرداند، تلاش مجدد حلقه می‌شود. */
+const EMPTY_ANSWER_MSG = "خطا: پاسخ خالی از سرویس رسید؛ دوباره تلاش کنید";
+
 /* ------------------------------------------------------------ ماسکات‌ها */
 const mascots = {
   mini: createMascot($("mascot-mini"), { THREE: THREE, pointerHost: document.body, onPoke: mascotPoke }),
@@ -482,8 +487,22 @@ window.aura.onEvent(function (kind, payload) {
         finishToolRow(state.activeTool.row, state.activeTool.name);
         state.activeTool = null;
       }
-      if (state.streamMsg) finishStreaming(payload.answer, payload.reasoning, payload.stopped, payload.seconds);
-      else if (payload && payload.answer) addAgentBubble(payload.answer);
+      if (state.streamMsg) {
+        /* اگر هیچ متنی استریم نشده و پاسخ نهایی هم خالی است و ابزاری هم اجرا
+           نشده، finishStreaming یک حباب خالی با فوتر می‌سازد — عملاً سکوت.
+           به‌جایش ردیف خالی استریم را برمی‌داریم و یک حباب خطا نشان می‌دهیم. */
+        const shown = (payload && payload.answer && payload.answer.trim()) || state.streamBuf.trim();
+        if (!shown && !state.toolCount) {
+          const sm = state.streamMsg;
+          state.streamMsg = null;
+          state.streaming = false;
+          sm.row.remove();
+          addAgentBubble(EMPTY_ANSWER_MSG, { error: true });
+        } else {
+          finishStreaming(payload.answer, payload.reasoning, payload.stopped, payload.seconds);
+        }
+      } else if (payload && payload.answer && payload.answer.trim()) addAgentBubble(payload.answer);
+      else if (payload && !state.toolCount) addAgentBubble(EMPTY_ANSWER_MSG, { error: true });
       setMascot(payload && payload.stopped ? "idle" : "success");
       setBusy(false);
       if (state.autoSpeak && payload && payload.answer) speakText(payload.answer);
