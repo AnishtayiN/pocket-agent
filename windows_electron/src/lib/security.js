@@ -26,4 +26,14 @@ function workspaceFilePath(rawPath, workspace) {
     return target;
   } catch (_err) { return null; }
 }
-module.exports = { isTrustedRendererUrl, externalUrl, workspaceFilePath };
+/* پسوندهایی که shell.openPath آن‌ها را «اجرا» می‌کند، نه فقط باز می‌کند
+   (Finding 6): یک فایل اجرایی ساخته‌شده با run_python نباید از مسیر
+   open-path اجرا شود. فقط پسوند نهایی واقعی ملاک است — file.txt.exe
+   رد می‌شود و file.exe.txt آزاد است. */
+const EXECUTABLE_EXTENSIONS = new Set([".exe", ".bat", ".cmd", ".ps1", ".scr", ".msi", ".vbs", ".js", ".lnk"]);
+function isExecutablePath(filePath) {
+  try {
+    return EXECUTABLE_EXTENSIONS.has(path.extname(String(filePath || "")).toLowerCase());
+  } catch (_err) { return false; }
+}
+module.exports = { isTrustedRendererUrl, externalUrl, workspaceFilePath, isExecutablePath };

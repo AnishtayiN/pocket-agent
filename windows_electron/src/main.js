@@ -7,7 +7,7 @@ const { loadJson, saveJson, APP_VERSION, workspaceDir } = require("./lib/storage
 const { trimHistory } = require("./lib/history");
 const { Agent } = require("./lib/brain");
 const { createPythonGate } = require("./lib/python-gate");
-const { isTrustedRendererUrl, externalUrl, workspaceFilePath } = require("./lib/security");
+const { isTrustedRendererUrl, externalUrl, workspaceFilePath, isExecutablePath } = require("./lib/security");
 let win = null, agent = null, stopFlag = false, running = false;
 /* گیت تأیید پایتون (Finding 5): اجازهٔ «همیشه برای این نشست» فقط در
    حافظهٔ همین اجرای برنامه می‌ماند؛ با بستن برنامه از بین می‌رود. */
@@ -65,6 +65,6 @@ ipcMain.handle("export-chat", async function () {
 ipcMain.handle("attach-file", async function () { const res = await dialog.showOpenDialog(win,{title:"پیوست فایل",properties:["openFile"]}); if(res.canceled||!res.filePaths.length)return {ok:false}; const p=res.filePaths[0]; try { const content=fs.readFileSync(p,"utf8"); return {ok:true,name:path.basename(p),content:content.slice(0,15000)}; } catch(exc){return {ok:false,reason:"خواندن فایل ممکن نشد: "+exc.message};} });
 ipcMain.handle("clipboard-read", function () { return clipboard.readText() || ""; });
 ipcMain.handle("open-external", async function (_ev, raw) { const url=externalUrl(raw); if(!url)return {ok:false,reason:"نشانی امن و معتبری نیست"}; const error=await shell.openExternal(url); return error?{ok:false,reason:error}:{ok:true}; });
-ipcMain.handle("open-path", async function (_ev, p) { const safePath=workspaceFilePath(p,workspaceDir()); if(!safePath)return {ok:false,reason:"مسیر فایل خارج از فضای کاری مجاز است"}; const error=await shell.openPath(safePath); return error?{ok:false,reason:error}:{ok:true}; });
+ipcMain.handle("open-path", async function (_ev, p) { const safePath=workspaceFilePath(p,workspaceDir()); if(!safePath)return {ok:false,reason:"مسیر فایل خارج از فضای کاری مجاز است"}; if(isExecutablePath(safePath))return {ok:false,reason:"باز کردن فایل‌های اجرایی از اینجا مجاز نیست"}; const error=await shell.openPath(safePath); return error?{ok:false,reason:error}:{ok:true}; });
 ipcMain.handle("dialog-message", async function (_ev, opts) { await dialog.showMessageBox(win,{type:opts&&opts.type==="error"?"error":"info",title:(opts&&opts.title)||"آورا",message:(opts&&opts.message)||""}); return {ok:true}; });
 app.whenReady().then(createWindow); app.on("window-all-closed", function () { if (process.platform !== "darwin") app.quit(); }); app.on("activate", function () { if (BrowserWindow.getAllWindows().length===0) createWindow(); });
