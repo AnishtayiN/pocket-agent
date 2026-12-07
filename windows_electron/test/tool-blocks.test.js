@@ -14,7 +14,6 @@ const path = require("path");
 const vm = require("vm");
 const { marked } = require("marked");
 const {
-  TOOL_BLOCK_RE,
   extractToolBlocks,
   stripToolBlocks,
   Agent,
@@ -150,7 +149,7 @@ async function main() {
     };
     const agent = new Agent({ agent_name: "آورا" }, [], { fetchImpl: fetchImpl });
     const ran = [];
-    agent.executeTool = async function (name, args) { ran.push(name); return "ok:" + name; };
+    agent.executeTool = async function (name) { ran.push(name); return "ok:" + name; };
     const events = [];
     const res = await agent.run([], function (k, p) { events.push(k + ":" + p); });
     assert.deepStrictEqual(ran, ["get_time", "remember"]);

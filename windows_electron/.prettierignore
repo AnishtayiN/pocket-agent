@@ -1,0 +1,51 @@
+# Prettier exclusions — Task 25 (Findings 29+30).
+# `npm run format:check` must exit 0; files listed here are NOT yet
+# Prettier-formatted, and reformatting them is deferred work (a full
+# reformat would make the diff unreviewable). New files are checked by
+# default — only the files named below are excluded.
+
+# Minified renderer files — full reformat deferred.
+renderer/app.js
+renderer/style.css
+# Third-party vendor bundles (marked, three.js) — never formatted.
+renderer/vendor/
+
+# Renderer + main-process sources written in the pre-Prettier compact
+# style (one-liner try/catch, long lines). Reformat deferred; the files
+# below are the exact set `prettier --check` flagged on 2026-12-08.
+renderer/index.html
+renderer/mascot.js
+renderer/safe-markdown.mjs
+src/cli.js
+src/main.js
+src/preload.js
+src/lib/brain.js
+src/lib/history.js
+src/lib/memory.js
+src/lib/python-gate.js
+src/lib/security.js
+src/lib/storage.js
+src/lib/tools.js
+
+# Test files in the same compact style. Reformat deferred.
+test/about-dialog-xss.test.js
+test/attach-file.test.js
+test/brain.test.js
+test/integrity.test.js
+test/ipc-sender.test.js
+test/main-ready-to-show.test.js
+test/memory.test.js
+test/open-path-gate.test.js
+test/python-gate.test.js
+test/renderer-auto-speak.test.js
+test/renderer-empty-answer.test.js
+test/renderer-mascot-dispose.test.js
+test/renderer-open-dialog.test.js
+test/renderer-particle-raf.test.js
+test/renderer-security.test.js
+test/renderer-stream-error.test.js
+test/renderer-stream-throttle.test.js
+test/renderer-version.test.js
+test/security.test.js
+test/tool-blocks.test.js
+test/vendor.test.js

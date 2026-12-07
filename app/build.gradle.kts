@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlinAndroid)
     alias(libs.plugins.kotlinCompose)
     alias(libs.plugins.chaquopy)
+    alias(libs.plugins.ktlint)
 }
 
 android {

@@ -41,7 +41,7 @@ function createMascot(canvas, options) {
       alpha: true,
       antialias: true,
     });
-  } catch (e) {
+  } catch (_e) {
     // بدون WebGL: هیچ — لایهٔ UI مستقل کار می‌کند
     return { setState: function () {}, tick: function () {}, dispose: function () {} };
   }
@@ -311,7 +311,7 @@ function createMascot(canvas, options) {
 
     /* ذرات مداری */
     const pSpeed = ringSpeed * 0.9;
-    particles.forEach(function (p, i) {
+    particles.forEach(function (p) {
       p.userData.angle += pSpeed * 0.02;
       const a = p.userData.angle;
       const r = 2.15;

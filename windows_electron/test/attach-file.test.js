@@ -128,7 +128,7 @@ async function main() {
     shell: { openExternal: async function () { return null; }, openPath: async function () { return null; } },
   };
   const origLoad = Module._load;
-  Module._load = function (request, parent, isMain) {
+  Module._load = function (request, _parent, _isMain) {
     if (request === "electron") return stub;
     return origLoad.apply(this, arguments);
   };
