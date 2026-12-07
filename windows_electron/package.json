@@ -8,7 +8,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node test/brain.test.js && node test/security.test.js && node test/renderer-security.test.js && node test/renderer-stream-error.test.js && node test/renderer-stream-throttle.test.js && node test/renderer-open-dialog.test.js && node test/renderer-empty-answer.test.js && node test/main-ready-to-show.test.js && node test/python-gate.test.js && node test/open-path-gate.test.js && node test/attach-file.test.js && node test/memory.test.js && node test/ipc-sender.test.js && node test/about-dialog-xss.test.js && node test/tool-blocks.test.js && node test/vendor.test.js",
+    "test": "node test/brain.test.js && node test/security.test.js && node test/renderer-security.test.js && node test/renderer-stream-error.test.js && node test/renderer-stream-throttle.test.js && node test/renderer-open-dialog.test.js && node test/renderer-empty-answer.test.js && node test/main-ready-to-show.test.js && node test/python-gate.test.js && node test/open-path-gate.test.js && node test/attach-file.test.js && node test/memory.test.js && node test/ipc-sender.test.js && node test/about-dialog-xss.test.js && node test/tool-blocks.test.js && node test/vendor.test.js && node test/renderer-auto-speak.test.js",
     "dist": "electron-builder --win nsis portable",
     "dist:dir": "electron-builder --win nsis portable --dir"
   },

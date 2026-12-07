@@ -656,6 +656,7 @@ $("btn-export").addEventListener("click", async function () {
 });
 $("btn-memory").addEventListener("click", openMemoryDialog);
 $("btn-name").addEventListener("click", openRenameDialog);
+$("btn-settings").addEventListener("click", openSettingsDialog);
 $("btn-about").addEventListener("click", openAboutDialog);
 
 /* ------------------------------------------------------------ دیالوگ شیشه‌ای */
@@ -821,6 +822,34 @@ async function openRenameDialog() {
   });
 }
 
+/* ------------------------------------------------------------ تنظیمات */
+function openSettingsDialog() {
+  openDialog("تنظیمات", function (body, btnOk) {
+    btnOk.textContent = "بستن";
+    const label = document.createElement("label");
+    label.className = "py-confirm-always"; // استایل آمادهٔ برچسب+چک‌باکس در دیالوگ
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = "auto-speak-toggle";
+    box.checked = state.autoSpeak;
+    /* عین اندروید (SettingsScreen): تغییر سوییچ همان‌جا در settings.json
+       ذخیره می‌شود؛ state هم همان‌جا به‌روز می‌شود تا هندلر done بخواند. */
+    box.addEventListener("change", async function () {
+      state.autoSpeak = box.checked;
+      await window.aura.setAutoSpeak(box.checked);
+    });
+    label.appendChild(box);
+    const span = document.createElement("span");
+    span.textContent = "خواندن خودکار جواب‌ها";
+    label.appendChild(span);
+    body.appendChild(label);
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    hint.textContent = "هر پاسخ نهایی با صدا خوانده می‌شود";
+    body.appendChild(hint);
+  });
+}
+
 function openAboutDialog() {
   openDialog("درباره آورا", function (body, btnOk) {
     body.classList.add("about-body");
@@ -915,6 +944,7 @@ async function boot() {
   const data = await window.aura.bootstrap();
   state.version = data.version;
   state.agentName = data.agentName;
+  state.autoSpeak = data.autoSpeak === true;
   $("agent-title").textContent = state.agentName;
   $("status-right").textContent = "آورا v" + data.version + " — داده‌ها در %APPDATA%\\Aura";
   buildChips(data.suggestions);

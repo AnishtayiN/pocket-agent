@@ -48,7 +48,7 @@ function settings() { return loadJson("settings.json", { agent_name: "آورا" 
    خودبه‌خود به سقف بریده و دوباره ذخیره می‌شود؛ همهٔ خواندن‌ها از این
    مسیر می‌گذرند تا هیچ‌وقت حافظهٔ بی‌سقف وارد پرامپت سیستم نشود. */
 function loadMemory() { const raw = loadJson("memory.json", []); const s = sanitizeMemoryFacts(raw); if (s.changed) saveJson("memory.json", s.facts); return s.facts; }
-ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
+ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", autoSpeak: s.auto_speak === true, memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
 ipcMain.handle("send", async function (ev, text) {
   guardIpc(ev);
   if (running) return { ok: false, reason: "busy" }; running = true; stopFlag = false;
@@ -71,6 +71,9 @@ ipcMain.handle("memory-get", function (ev) { guardIpc(ev); return loadMemory(); 
    نشان دهد. */
 ipcMain.handle("memory-save", function (ev, facts) { guardIpc(ev); const s = sanitizeMemoryFacts(facts); saveJson("memory.json", s.facts); return { ok: true, count: s.facts.length, truncated: s.truncated, evicted: s.evicted, duplicates: s.duplicates }; });
 ipcMain.handle("agent-rename", function (ev, name) { guardIpc(ev); const s = settings(); s.agent_name = String(name || "").trim() || "آورا"; saveJson("settings.json", s); return { ok: true, agentName: s.agent_name }; });
+/* خواندن خودکار جواب‌ها (Finding 20): عین اندروید (Settings.autoSpeak)؛
+   در همان settings.json کنار agent_name ذخیره می‌شود. */
+ipcMain.handle("auto-speak", function (ev, value) { guardIpc(ev); const s = settings(); s.auto_speak = value === true; saveJson("settings.json", s); return { ok: true, autoSpeak: s.auto_speak }; });
 ipcMain.handle("export-chat", async function (ev) {
   guardIpc(ev);
   const history = loadJson("history.json", []); if (!history.length) return { ok: false, reason: "گفتگویی برای خروجی گرفتن نیست" };
