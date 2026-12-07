@@ -347,16 +347,65 @@ function startStreaming() {
   state.streamMsg = { row: row, bub: bub, body: body, caret: caret };
 }
 
-function appendDelta(delta) {
-  if (!state.streamMsg) startStreaming();
-  state.streamBuf += delta;
+/* ------------------------------------------------------------ تروتل رندر استریم (Finding 19):
+   هر دلتا نباید کل مارک‌داون را از نو پارس کند؛ رندر حداکثر یک بار در
+   هر فریم انیمیشن انجام می‌شود و دلتاهای بین دو رندر در یک رندر ادغام
+   می‌شوند. اگر rAF (مثلاً در پنجرهٔ بی‌فوکوس) شلیک نشد، تایمر ۵۰ms
+   جایگزین رندر را انجام می‌دهد؛ هر کدام زودتر برسد دیگری را لغو می‌کند.
+   renderMarkdown دست‌نخورده می‌ماند و finishStreaming همیشه رندر
+   پایانی کامل را انجام می‌دهد. */
+let streamRenderRaf = null;
+let streamRenderFallback = null;
+
+function flushStreamRender() {
+  if (streamRenderRaf !== null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(streamRenderRaf);
+    streamRenderRaf = null;
+  }
+  if (streamRenderFallback !== null) {
+    clearTimeout(streamRenderFallback);
+    streamRenderFallback = null;
+  }
   const sm = state.streamMsg;
+  if (!sm) return;
   const nodes = renderMarkdown(state.streamBuf);
   sm.body.replaceChildren(...Array.from(nodes.childNodes), sm.caret);
   scrollBottom();
 }
 
+function scheduleStreamRender() {
+  if (streamRenderRaf !== null || streamRenderFallback !== null) return; // یک رندر در صف است؛ دلتاهای بعدی با همان رندر می‌آیند
+  if (typeof requestAnimationFrame === "function") {
+    streamRenderRaf = requestAnimationFrame(function () {
+      streamRenderRaf = null;
+      flushStreamRender();
+    });
+  }
+  streamRenderFallback = setTimeout(function () {
+    streamRenderFallback = null;
+    flushStreamRender();
+  }, 50);
+}
+
+function cancelStreamRender() {
+  if (streamRenderRaf !== null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(streamRenderRaf);
+    streamRenderRaf = null;
+  }
+  if (streamRenderFallback !== null) {
+    clearTimeout(streamRenderFallback);
+    streamRenderFallback = null;
+  }
+}
+
+function appendDelta(delta) {
+  if (!state.streamMsg) startStreaming();
+  state.streamBuf += delta;
+  scheduleStreamRender();
+}
+
 function finishStreaming(answer, reasoning, stopped, seconds) {
+  cancelStreamRender();
   const sm = state.streamMsg;
   state.streamMsg = null;
   state.streaming = false;
@@ -514,6 +563,7 @@ window.aura.onEvent(function (kind, payload) {
           state.activeTool = null;
         }
         if (state.streamMsg) {
+          cancelStreamRender(); // رندر معلق استریم نباید بعد از خطا کرسر حذف‌شده را برگرداند
           const sm = state.streamMsg;
           state.streamMsg = null;
           state.streaming = false;
