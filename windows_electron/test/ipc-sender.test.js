@@ -177,7 +177,12 @@ async function main() {
           invoke(stub.handlers, channel, trustedEvent).then(function (out) { return { done: true, out: out }; }),
           new Promise(function (r) { setTimeout(function () { r({ done: false }); }, 15000); }),
         ]);
-        if (raced.done) assert.ok(!isGuardRejection(raced.out), "send با event معتبر نباید با خطای گیت رد شود");
+        /* تایم‌اوت یعنی گذشتن از گیت اثبات نشده است: تست باید قرمز شود، نه اینکه
+           بی‌صدا رد شود (قبلاً این شاخه فقط return می‌کرد و تست سبزِ پوچ می‌داد).
+           در این حالت promise ی invoke هنوز در حال اجراست؛ process.exit در پایان
+           فایل آن را پاک می‌کند، پس نیازی به لغوِ صریح نیست. */
+        assert.ok(raced.done, "send timed out — guard passage unproven");
+        assert.ok(!isGuardRejection(raced.out), "send با event معتبر نباید با خطای گیت رد شود");
         return;
       }
       const out = await invoke(stub.handlers, channel, trustedEvent, safeArg(channel));
