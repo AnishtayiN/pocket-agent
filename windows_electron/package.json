@@ -12,8 +12,8 @@
     "dist": "electron-builder --win nsis portable",
     "dist:dir": "electron-builder --win nsis portable --dir"
   },
-  "devDependencies": {"electron": "^33.2.0", "electron-builder": "^25.1.8"},
-  "dependencies": {"marked": "^15.0.3", "three": "^0.172.0"},
+  "devDependencies": {"electron": "^45.6.1", "electron-builder": "^25.1.8"},
+  "dependencies": {"marked": "^18.4.0", "three": "^0.187.0"},
   "build": {
     "appId": "com.anishtayin.aura", "productName": "Aura", "directories": {"output": "dist"},
     "files": ["src/**/*", "renderer/**/*", "package.json"],
