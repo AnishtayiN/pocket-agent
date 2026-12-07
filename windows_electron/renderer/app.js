@@ -155,7 +155,7 @@ function showWelcome(show) {
   if (show) {
     w.classList.remove("hidden");
     $("greeting").textContent = greetingText();
-    $("greeting-sub").textContent = "من " + state.agentName + " هستم، دستیار هوشمند تو. هر چیزی لازم داری — تحقیق وب، کد پایتون، عکس، آب‌وهوا و صدها کار دیگر — فقط بگو.";
+    $("greeting-sub").textContent = "من " + state.agentName + " هستم، دستیار هوشمند تو. هر چیزی لازم داری — تحقیق وب، کد پایتون، عکس، آب‌وهوا و چند کار دیگر — فقط بگو.";
     if (!mascots.hero) {
       mascots.hero = createMascot($("mascot-hero"), { THREE: THREE, pointerHost: $("welcome"), onPoke: mascotPoke });
       $("mascot-hero").dataset.mascot = "hero";

@@ -49,7 +49,7 @@
 ```bash
 cd windows_electron
 npm ci        # یا npm install
-npm test      # اجرای تست‌ها (۱۱ فایل تست با node)
+npm test      # اجرای تست‌ها (۱۷ فایل تست با node، در مجموع ۲۰۵ بررسی)
 npm start     # اجرای برنامه
 npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌حمل — خروجی در dist/
 ```
@@ -57,7 +57,7 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 ### اندروید (Kotlin + Jetpack Compose)
 
 ```bash
-./gradlew test --no-daemon            # اجرای تست‌های واحد
+./gradlew test --no-daemon            # اجرای تست‌های واحد (۸۶ تست واحد JVM؛ هنوز روی CI اجرا نشده‌اند)
 ./gradlew assembleRelease --no-daemon # ساخت APK نسخهٔ انتشار
 ```
 

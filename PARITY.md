@@ -37,7 +37,7 @@
 | اتمام سقف | پیام جمع‌بندی | پیام جمع‌بندی «به سقف دور ابزار رسیدم…» |
 | بودجهٔ تاریخچه | برش امن ~۳۲k توکن قبل از ارسال | نگهداری آخرین ۶۰ پیام + system prompt |
 
-## ۳) ابزارها — ویندوز (۱۰ ابزار؛ عین همین رفتار در JS)
+## ۳) ابزارها — ویندوز (۱۱ ابزار؛ عین همین رفتار در JS)
 
 | ابزار | رفتار فعلی (عیناً حفظ شود) | تیک |
 |---|---|---|
@@ -50,7 +50,8 @@
 | `get_weather` | wttr.in format=j1 | ☐ |
 | `get_exchange_rate` | open.er-api.com | ☐ |
 | `wikipedia_summary` | REST summary | ☐ |
-| `remember` / `get_time` | ذخیره در memory.json / زمان محلی | ☐ |
+| `remember` | ذخیره در memory.json | ☐ |
+| `get_time` | زمان محلی | ☐ |
 
 برچسب‌های فارسی TOOL_LABELS ویندوز (عیناً): «جستجو در وب»، «خواندن صفحه وب»، «ساخت عکس»، «اجرای پایتون»، «نوشتن فایل»، «خواندن فایل»، «آب‌وهوا»، «نرخ ارز»، «ویکی‌پدیا»، «حافظه بلندمدت»، «ساعت و تاریخ».
 
@@ -118,10 +119,10 @@
 
 ## ۱۰) گاردریل‌های نسخه‌بندی و بسته‌بندی
 
-- اندروید: `versionName = "9.5.0"`، `versionCode = 15` — وابستگی جدید فقط Sceneview (در صورت دردسر بیلد: fallback Canvas رویه‌ای با همان ظاهر)؛ minSdk 24؛ تست‌های headless فعلی ۳۵/۳۵ سبز می‌مانند.
-- ویندوز Electron: `package.json` نسخهٔ 9.5.0؛ deps فقط `three` و `marked`؛ بدون CDN/فونت آنلاین؛ وزیرمتن فایل محلی؛ contextIsolation: true، nodeIntegration: false، IPC از contextBridge، CSP بدون اسکریپت خارجی.
-- electron-builder: nsis → `Aura-Setup-v9.5.0.exe`، portable → `Aura-Portable-v9.5.0.exe`، نام نمایشی «آورا»، پشتیبانی ویندوز ۱۰ و ۱۱.
-- CI: جاب اندروید (تست headless + APK) + جاب Electron (بیلد nsis/portable) — هر دو سبز روی تگ `v9.5.0`، سه دارایی در ریلیز.
+- اندروید: `versionName = "9.5.1"`، `versionCode = 16` — وابستگی Sceneview اضافه نشده است؛ ماسک اندروید با Canvas ساخته شده است (`Mascot.kt`)؛ minSdk 24؛ تست‌های واحد JVM اندروید ۸۶ تست‌اند و هنوز روی CI اجرا نشده‌اند (سبز بودن آن‌ها روی CI ادعا نمی‌شود).
+- ویندوز Electron: `package.json` نسخهٔ 9.5.1؛ deps فقط `three` و `marked`؛ بدون CDN/فونت آنلاین؛ وزیرمتن فایل محلی؛ contextIsolation: true، nodeIntegration: false، IPC از contextBridge، CSP بدون اسکریپت خارجی.
+- electron-builder: nsis → `Aura-Setup-v9.5.1.exe`، portable → `Aura-Portable-v9.5.1.exe`، نام نمایشی «آورا»، پشتیبانی ویندوز ۱۰ و ۱۱.
+- CI: جاب اندروید (تست واحد JVM + APK) + جاب Electron (بیلد nsis/portable) — هر دو باید روی تگ `v9.5.1` سبز باشند؛ سه دارایی در ریلیز. (تست‌های اندروید هنوز روی CI اجرا نشده‌اند.)
 
 ## ۱۱) تیک‌های پایان فازها
 
