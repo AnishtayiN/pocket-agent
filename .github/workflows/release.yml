@@ -38,6 +38,20 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          # All four signing secrets must be set together, or none at all.
+          # A partial setup (e.g. password set but keystore unset) would
+          # otherwise silently generate a temp keystore here while the
+          # Build step passes the owner's secret password to Gradle, which
+          # fails cryptically ("keystore was tampered with"). Fail loudly.
+          SET_COUNT=0
+          [ -n "$KEYSTORE_B64" ] && SET_COUNT=$((SET_COUNT + 1))
+          [ -n "$KEYSTORE_PASSWORD" ] && SET_COUNT=$((SET_COUNT + 1))
+          [ -n "$KEY_ALIAS" ] && SET_COUNT=$((SET_COUNT + 1))
+          [ -n "$KEY_PASSWORD" ] && SET_COUNT=$((SET_COUNT + 1))
+          if [ "$SET_COUNT" -gt 0 ] && [ "$SET_COUNT" -lt 4 ]; then
+            echo "::error::Only $SET_COUNT of the four Android signing secrets are set (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Set all four secrets, or remove all of them to use the temporary keystore."
+            exit 1
+          fi
           if [ -n "$KEYSTORE_B64" ]; then
             if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
               echo "::error::ANDROID_KEYSTORE_BASE64 is set but one of ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS or ANDROID_KEY_PASSWORD is missing. Set all four secrets, or remove all of them to use the temporary keystore."
