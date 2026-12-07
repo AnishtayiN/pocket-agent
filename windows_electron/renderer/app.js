@@ -736,18 +736,32 @@ function openAboutDialog() {
     body.classList.add("about-body");
     btnOk.textContent = "بستن";
     const wrap = document.createElement("div");
-    wrap.innerHTML =
-      '<div class="about-name">آورا — Aura v' + state.version + "</div>" +
-      '<div class="about-sub">دستیار هوشمند شخصی تو روی ویندوز</div>' +
-      '<div class="about-list">' +
-      "قابلیت‌ها:<br>" +
-      "• تحقیق زنده در وب با ذکر منابع و خواندن کامل صفحات<br>" +
-      "• اجرای واقعی پایتون روی همین کامپیوتر + نوشتن و خواندن فایل<br>" +
-      "• ساخت تصویر با هوش مصنوعی (باز شدن خودکار)<br>" +
-      "• آب‌وهوای زنده، نرخ ارز، خلاصه ویکی‌پدیا<br>" +
-      "• حافظه بلندمدت، پاسخ استریم زنده، حالت توقف<br><br>" +
-      "مغز: سرویس رایگان بدون کلید با پشتیبان خودکار.<br>" +
-      "داده‌ها در %APPDATA%\\Aura نگهداری می‌شوند.</div>";
+    const name = document.createElement("div");
+    name.className = "about-name";
+    name.textContent = "آورا — Aura v" + state.version;
+    wrap.appendChild(name);
+    const sub = document.createElement("div");
+    sub.className = "about-sub";
+    sub.textContent = "دستیار هوشمند شخصی تو روی ویندوز";
+    wrap.appendChild(sub);
+    const list = document.createElement("div");
+    list.className = "about-list";
+    const lines = [
+      "قابلیت‌ها:",
+      "• تحقیق زنده در وب با ذکر منابع و خواندن کامل صفحات",
+      "• اجرای واقعی پایتون روی همین کامپیوتر + نوشتن و خواندن فایل",
+      "• ساخت تصویر با هوش مصنوعی (باز شدن خودکار)",
+      "• آب‌وهوای زنده، نرخ ارز، خلاصه ویکی‌پدیا",
+      "• حافظه بلندمدت، پاسخ استریم زنده، حالت توقف",
+      "",
+      "مغز: سرویس رایگان بدون کلید با پشتیبان خودکار.",
+      "داده‌ها در %APPDATA%\\Aura نگهداری می‌شوند.",
+    ];
+    lines.forEach(function (line, i) {
+      if (i > 0) list.appendChild(document.createElement("br"));
+      if (line) list.appendChild(document.createTextNode(line));
+    });
+    wrap.appendChild(list);
     body.appendChild(wrap);
     btnOk.addEventListener("click", function () {
       $("dialog-backdrop").classList.add("hidden");
