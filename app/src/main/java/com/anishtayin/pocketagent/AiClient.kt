@@ -123,14 +123,7 @@ class AiClient {
                     // reset — move on to the next provider immediately.
                     if (e.dailyCapReached) break
                     if ((e.httpCode == 429 || e.httpCode == 503) && tries < 3) {
-                        // Honor Retry-After when present; otherwise exponential
-                        // backoff (2s, 4s), capped at 5s per the API's guidance.
-                        val wait = if (e.retryAfterSeconds in 1..10) {
-                            e.retryAfterSeconds * 1000
-                        } else {
-                            2000L * (1L shl (tries - 1))
-                        }
-                        delay(wait.coerceAtMost(5000))
+                        delay(retryWaitMs(e, tries))
                         continue
                     }
                     break
@@ -329,10 +322,24 @@ class AiClient {
         )
     }
 
+    /** How long to wait before retrying a failed attempt (ms).
+     *  Honors Retry-After when present (1..10 s); otherwise exponential
+     *  backoff (2s, 4s, …), capped at 5s per the API's guidance.
+     *  Internal (not private) so unit tests can pin the exact delays. */
+    internal fun retryWaitMs(e: AiException, tries: Int): Long {
+        val wait = if (e.retryAfterSeconds in 1..10) {
+            e.retryAfterSeconds * 1000
+        } else {
+            2000L * (1L shl (tries - 1))
+        }
+        return wait.coerceAtMost(5000)
+    }
+
     private fun retryAfterSeconds(resp: okhttp3.Response): Long =
         resp.header("Retry-After")?.trim()?.toLongOrNull() ?: 0L
 
-    private fun serverMessage(text: String): String? = try {
+    /** Internal (not private) so unit tests can pin the error parsing. */
+    internal fun serverMessage(text: String): String? = try {
         val root = JSONObject(text)
         if (root.has("error")) {
             val err = root.get("error")
@@ -348,7 +355,8 @@ class AiClient {
         null
     }
 
-    private fun parseReply(text: String): AiReply {
+    /** Internal (not private) so unit tests can pin the reply parsing. */
+    internal fun parseReply(text: String): AiReply {
         val root = try {
             JSONObject(text)
         } catch (e: Exception) {

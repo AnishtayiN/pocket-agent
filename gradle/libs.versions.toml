@@ -7,6 +7,8 @@ activityCompose = "1.9.2"
 composeBom = "2024.09.00"
 coroutines = "1.8.1"
 okhttp = "4.12.0"
+junit = "4.13.2"
+json = "20240303"
 mlkitText = "16.0.0"
 pdfbox = "2.0.27.0"
 palette = "1.0.0"
@@ -34,3 +36,8 @@ okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhtt
 mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition", version.ref = "mlkitText" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
 androidx-palette-ktx = { group = "androidx.palette", name = "palette-ktx", version.ref = "palette" }
+junit-junit = { group = "junit", name = "junit", version.ref = "junit" }
+# Real org.json for local unit tests: the org.json classes in android.jar are
+# stubs that throw at runtime, so tests that parse JSON need this on the
+# test classpath (it shadows the stubs; main code is unaffected).
+org-json = { group = "org.json", name = "json", version.ref = "json" }

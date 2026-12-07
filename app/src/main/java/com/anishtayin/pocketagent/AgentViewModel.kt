@@ -345,42 +345,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         memoryEntries.addAll(memoryStore.all())
     }
 
-    /** Short human detail shown on a tool activity card. */
-    private fun toolDetail(name: String, argumentsJson: String): String? {
-        val args = try {
-            JSONObject(argumentsJson.ifBlank { "{}" })
-        } catch (e: Exception) {
-            return null
-        }
-        return when (name) {
-            "web_search", "web_research" -> args.optString("query").ifBlank { null }
-            "web_fetch", "open_url" -> args.optString("url").ifBlank { null }
-            "write_file", "read_file", "run_python_file", "process_file" ->
-                args.optString("name").ifBlank { null }
-            "generate_image" -> args.optString("prompt").take(70).ifBlank { null }
-            "save_memory" -> args.optString("fact").take(70).ifBlank { null }
-            "delete_memory" -> args.optString("text").ifBlank { null }
-            "get_weather" -> args.optString("city").ifBlank { null }
-            "speak", "share_text", "clipboard_write" -> args.optString("text").take(70).ifBlank { null }
-            "create_qr" -> args.optString("text").take(70).ifBlank { null }
-            "wikipedia_summary" -> args.optString("title").ifBlank { null }
-            "get_exchange_rate" -> {
-                val from = args.optString("from")
-                val to = args.optString("to")
-                if (from.isNotBlank() && to.isNotBlank()) "$from → $to" else null
-            }
-            "open_dialer", "compose_sms" -> args.optString("number").ifBlank { null }
-            "compose_email" -> args.optString("to").ifBlank { null }
-            "open_maps" -> args.optString("query").ifBlank { null }
-            "company_reviews" -> args.optString("query").ifBlank { null }
-            "set_timer" -> args.optInt("seconds").takeIf { it > 0 }?.let { "$it ثانیه" }
-            "set_alarm" -> "%02d:%02d".format(args.optInt("hour"), args.optInt("minute"))
-            "add_calendar_event" -> args.optString("title").ifBlank { null }
-            "set_flashlight" -> if (args.optBoolean("on")) "روشن" else "خاموش"
-            else -> null
-        }
-    }
-
     /** Mutable state shared across one turn's work + verification passes. */
     private class TurnState {
         val sources = LinkedHashSet<String>()
@@ -681,14 +645,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             null
         }
-        val gaps: String? = when {
-            verdict == null -> null
-            verdict.startsWith("ناقص") -> verdict.removePrefix("ناقص")
-                .removePrefix(":").removePrefix("：").removePrefix("است").trim()
-                .take(600)
-                .ifBlank { "پاسخ ناقص تشخیص داده شد؛ اطلاعات بیشتری لازم است" }
-            else -> null
-        }
+        val gaps: String? = parseVerifyVerdict(verdict)
         if (rowIndex < messages.size && messages[rowIndex].role == "tool-ui") {
             messages[rowIndex] = messages[rowIndex].copy(
                 toolDone = true,
@@ -698,23 +655,6 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         }
         persist()
         return gaps
-    }
-
-    /** Heuristic: does this user message look like a factual question that
-     *  must be answered from the web rather than from memory? Deliberately
-     *  excludes coding requests and on-device questions. */
-    private fun looksFactualQuestion(text: String): Boolean {
-        val t = text.trim()
-        if (t.length < 8) return false
-        val codeWords = listOf("کد", "بنویس", "بساز", "اسکریپت", "پایتون", "html", "فایل", "برنامه")
-        if (codeWords.any { t.contains(it) }) return false
-        val deviceWords = listOf("شارژ", "باتری", "گوشیم", "گوشی من", "حافظه گوشی", "چراغ", "آلارم", "تایمر", "آب‌وهوا", "آب و هوا", "ویبره")
-        if (deviceWords.any { t.contains(it) }) return false
-        val qWords = listOf(
-            "؟", "?", "چیست", "چیه", "چه", "کی", "کجا", "چرا", "چطور", "چگونه",
-            "آیا", "کدام", "چند", "اخبار", "قیمت", "تاریخ"
-        )
-        return qWords.any { t.contains(it) }
     }
 
     private fun buildApiMessages(): JSONArray {
@@ -728,14 +668,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         // (see HISTORY_CHAR_BUDGET) so long conversations never overflow
         // the window even with the system prompt, tool specs and the answer.
         val history = messages.filter { it.role == "user" || it.role == "assistant" }
-        val kept = ArrayDeque<ChatMsg>()
-        var budget = HISTORY_CHAR_BUDGET
-        for (m in history.asReversed()) {
-            val size = m.content.length + (m.attachmentNote?.length ?: 0) + 64
-            if (kept.isNotEmpty() && size > budget) break
-            budget -= size
-            kept.addFirst(m)
-        }
+        val kept = trimHistoryForApi(history)
         for (m in kept) {
             when (m.role) {
                 "user" -> arr.put(JSONObject().apply {
@@ -805,15 +738,103 @@ ${memoryStore.asPromptText()}
             // history is best-effort
         }
     }
+}
 
-    private companion object {
-        /** Loaded back into the chat after a restart — older messages are
-         *  dropped to keep startup fast on very long histories. */
-        const val MAX_HISTORY_MESSAGES = 400
+/** Loaded back into the chat after a restart — older messages are
+ *  dropped to keep startup fast on very long histories. */
+internal const val MAX_HISTORY_MESSAGES = 400
 
-        /** Character budget for injected history: keeps the 32k-token
-         *  context window safe with the system prompt, tool specs and the
-         *  answer space (Persian text is roughly 2.5–3 chars per token). */
-        const val HISTORY_CHAR_BUDGET = 42_000
+/** Character budget for injected history: keeps the 32k-token
+ *  context window safe with the system prompt, tool specs and the
+ *  answer space (Persian text is roughly 2.5–3 chars per token). */
+internal const val HISTORY_CHAR_BUDGET = 42_000
+
+/** Keep the NEWEST history that fits [budget] characters (each message
+ *  costs its content + attachment note + 64 chars of framing). The newest
+ *  message is always kept, even if it alone exceeds the budget.
+ *  Top-level + internal (not a private method) so unit tests can pin the
+ *  history trimming without an Android Application. Callers pass the
+ *  already-filtered user/assistant history, as [AgentViewModel] does. */
+internal fun trimHistoryForApi(
+    history: List<ChatMsg>,
+    budget: Int = HISTORY_CHAR_BUDGET
+): List<ChatMsg> {
+    val kept = ArrayDeque<ChatMsg>()
+    var remaining = budget
+    for (m in history.asReversed()) {
+        val size = m.content.length + (m.attachmentNote?.length ?: 0) + 64
+        if (kept.isNotEmpty() && size > remaining) break
+        remaining -= size
+        kept.addFirst(m)
     }
+    return kept.toList()
+}
+
+/** Heuristic: does this user message look like a factual question that
+ *  must be answered from the web rather than from memory? Deliberately
+ *  excludes coding requests and on-device questions.
+ *  Top-level + internal so unit tests can pin the heuristic. */
+internal fun looksFactualQuestion(text: String): Boolean {
+    val t = text.trim()
+    if (t.length < 8) return false
+    val codeWords = listOf("کد", "بنویس", "بساز", "اسکریپت", "پایتون", "html", "فایل", "برنامه")
+    if (codeWords.any { t.contains(it) }) return false
+    val deviceWords = listOf("شارژ", "باتری", "گوشیم", "گوشی من", "حافظه گوشی", "چراغ", "آلارم", "تایمر", "آب‌وهوا", "آب و هوا", "ویبره")
+    if (deviceWords.any { t.contains(it) }) return false
+    val qWords = listOf(
+        "؟", "?", "چیست", "چیه", "چه", "کی", "کجا", "چرا", "چطور", "چگونه",
+        "آیا", "کدام", "چند", "اخبار", "قیمت", "تاریخ"
+    )
+    return qWords.any { t.contains(it) }
+}
+
+/** Short human detail shown on a tool activity card.
+ *  Top-level + internal so unit tests can pin the tool-call argument
+ *  parsing without an Android Application. */
+internal fun toolDetail(name: String, argumentsJson: String): String? {
+    val args = try {
+        JSONObject(argumentsJson.ifBlank { "{}" })
+    } catch (e: Exception) {
+        return null
+    }
+    return when (name) {
+        "web_search", "web_research" -> args.optString("query").ifBlank { null }
+        "web_fetch", "open_url" -> args.optString("url").ifBlank { null }
+        "write_file", "read_file", "run_python_file", "process_file" ->
+            args.optString("name").ifBlank { null }
+        "generate_image" -> args.optString("prompt").take(70).ifBlank { null }
+        "save_memory" -> args.optString("fact").take(70).ifBlank { null }
+        "delete_memory" -> args.optString("text").ifBlank { null }
+        "get_weather" -> args.optString("city").ifBlank { null }
+        "speak", "share_text", "clipboard_write" -> args.optString("text").take(70).ifBlank { null }
+        "create_qr" -> args.optString("text").take(70).ifBlank { null }
+        "wikipedia_summary" -> args.optString("title").ifBlank { null }
+        "get_exchange_rate" -> {
+            val from = args.optString("from")
+            val to = args.optString("to")
+            if (from.isNotBlank() && to.isNotBlank()) "$from → $to" else null
+        }
+        "open_dialer", "compose_sms" -> args.optString("number").ifBlank { null }
+        "compose_email" -> args.optString("to").ifBlank { null }
+        "open_maps" -> args.optString("query").ifBlank { null }
+        "company_reviews" -> args.optString("query").ifBlank { null }
+        "set_timer" -> args.optInt("seconds").takeIf { it > 0 }?.let { "$it ثانیه" }
+        "set_alarm" -> "%02d:%02d".format(args.optInt("hour"), args.optInt("minute"))
+        "add_calendar_event" -> args.optString("title").ifBlank { null }
+        "set_flashlight" -> if (args.optBoolean("on")) "روشن" else "خاموش"
+        else -> null
+    }
+}
+
+/** Parse the strict reviewer's verdict: null (or anything but an
+ *  "incomplete" verdict) means the draft passes; an incomplete verdict
+ *  returns the gaps to fix, or a default message when it names none.
+ *  Top-level + internal so unit tests can pin the verdict parsing. */
+internal fun parseVerifyVerdict(verdict: String?): String? = when {
+    verdict == null -> null
+    verdict.startsWith("ناقص") -> verdict.removePrefix("ناقص")
+        .removePrefix(":").removePrefix("：").removePrefix("است").trim()
+        .take(600)
+        .ifBlank { "پاسخ ناقص تشخیص داده شد؛ اطلاعات بیشتری لازم است" }
+    else -> null
 }

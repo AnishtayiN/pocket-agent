@@ -69,4 +69,6 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.pdfbox.android)
     implementation(libs.androidx.palette.ktx)
+    testImplementation(libs.junit.junit)
+    testImplementation(libs.org.json)
 }
