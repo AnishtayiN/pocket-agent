@@ -8,10 +8,11 @@
   Cloud backup is an allowlist: ONLY the non-sensitive settings
   SharedPreferences (agent name, theme, TTS/thinking toggles, onboarding
   flag — see Settings.kt; no API keys are stored there) are backed up.
-  Every user-data file in filesDir is excluded explicitly, plus a
-  blanket exclude of the whole filesDir, so a future file can never
-  silently start leaving the device. Excludes win over includes if a
-  file ever matches both.
+  No file-domain entries are listed on purpose: this is an allowlist,
+  so only the included SharedPreferences are backed up and nothing in
+  filesDir ever leaves the device. (Explicit file excludes were removed:
+  lint requires every exclude to sit inside an include, and including
+  the whole filesDir would defeat the allowlist.)
 
   The same rules are repeated for device-to-device transfer, so moving
   to a new phone does not leak history/memory either. Devices below
@@ -20,24 +21,8 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="pocket_agent_settings.xml" />
-        <include domain="file" path="." />
-        <exclude domain="file" path="history.json" />
-        <exclude domain="file" path="agent_memory.json" />
-        <exclude domain="file" path="attachments" />
-        <exclude domain="file" path="workspace" />
-        <exclude domain="file" path="exports" />
-        <exclude domain="file" path="images" />
-        <exclude domain="file" path="." />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="pocket_agent_settings.xml" />
-        <include domain="file" path="." />
-        <exclude domain="file" path="history.json" />
-        <exclude domain="file" path="agent_memory.json" />
-        <exclude domain="file" path="attachments" />
-        <exclude domain="file" path="workspace" />
-        <exclude domain="file" path="exports" />
-        <exclude domain="file" path="images" />
-        <exclude domain="file" path="." />
     </device-transfer>
 </data-extraction-rules>
