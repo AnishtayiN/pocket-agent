@@ -131,7 +131,7 @@ async function loadApp() {
     aura: {
       onEvent: function (cb) { captured.handler = cb; },
       bootstrap: async function () {
-        return { version: "9.5.1", agentName: "آورا", suggestions: [], history: [] };
+        return { version: "9.5.2", agentName: "آورا", suggestions: [], history: [] };
       },
       send: function () { return new Promise(function () {}); },
       stop: async function () { return { ok: true }; },

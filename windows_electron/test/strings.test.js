@@ -237,7 +237,7 @@ async function loadApp() {
       },
       bootstrap: async function () {
         return {
-          version: "9.5.1",
+          version: "9.5.2",
           agentName: "آورا",
           autoSpeak: false,
           toolLabels: FA_JSON.toolLabels,

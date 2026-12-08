@@ -149,7 +149,7 @@ async function loadApp(opts) {
     aura: {
       onEvent: function (cb) { captured.handler = cb; },
       bootstrap: async function () {
-        return { version: "9.5.1", agentName: "آورا", autoSpeak: !!o.autoSpeak, suggestions: [], history: [] };
+        return { version: "9.5.2", agentName: "آورا", autoSpeak: !!o.autoSpeak, suggestions: [], history: [] };
       },
       send: function () { return new Promise(function () {}); }, // هرگز حل نمی‌شود → doSend پارک می‌ماند و busy=true می‌ماند
       stop: async function () { return { ok: true }; },

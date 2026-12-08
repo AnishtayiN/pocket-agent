@@ -7,7 +7,7 @@
  * همان خطا (addAgentBubble با { error: true }) متن خام است. رفتار مورد
  * انتظار: ورودی دارای error:true در بازپخش هم حباب خطای متنیِ خام باشد
  * (بدون پارس مارک‌داون)، و ورودی بدون پرچم مثل امروز مارک‌داون رندر شود.
- * توجه: در v9.5.1 هیچ مسیری خطا را ذخیره نمی‌کند (main.js catch بدون
+ * توجه: در v9.5.2 هیچ مسیری خطا را ذخیره نمی‌کند (main.js catch بدون
  * افزودن ورودی خطا ذخیره می‌کند)؛ این تست قرارداد دفاعی بازپخش را قفل
  * می‌کند، نه ذخیره‌سازی خطا را.
  * اجرا:
@@ -176,7 +176,7 @@ async function loadApp(history) {
         captured.handler = cb;
       },
       bootstrap: async function () {
-        return { version: "9.5.1", agentName: "آورا", suggestions: [], history: history || [] };
+        return { version: "9.5.2", agentName: "آورا", suggestions: [], history: history || [] };
       },
       send: function () {
         return new Promise(function () {});

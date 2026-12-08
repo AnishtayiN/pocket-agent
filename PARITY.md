@@ -119,10 +119,10 @@
 
 ## ۱۰) گاردریل‌های نسخه‌بندی و بسته‌بندی
 
-- اندروید: `versionName = "9.5.1"`، `versionCode = 16` — وابستگی Sceneview اضافه نشده است؛ ماسک اندروید با Canvas ساخته شده است (`Mascot.kt`)؛ minSdk 24؛ تست‌های واحد JVM اندروید ۸۶ تست‌اند و هنوز روی CI اجرا نشده‌اند (سبز بودن آن‌ها روی CI ادعا نمی‌شود).
-- ویندوز Electron: `package.json` نسخهٔ 9.5.1؛ deps فقط `three` و `marked`؛ بدون CDN/فونت آنلاین؛ وزیرمتن فایل محلی؛ contextIsolation: true، nodeIntegration: false، IPC از contextBridge، CSP بدون اسکریپت خارجی.
-- electron-builder: nsis → `Aura-Setup-v9.5.1.exe`، portable → `Aura-Portable-v9.5.1.exe`، نام نمایشی «آورا»، پشتیبانی ویندوز ۱۰ و ۱۱.
-- CI: جاب اندروید (تست واحد JVM + APK) + جاب Electron (بیلد nsis/portable) — هر دو باید روی تگ `v9.5.1` سبز باشند؛ سه دارایی در ریلیز. (تست‌های اندروید هنوز روی CI اجرا نشده‌اند.)
+- اندروید: `versionName = "9.5.2"`، `versionCode = 16` — وابستگی Sceneview اضافه نشده است؛ ماسک اندروید با Canvas ساخته شده است (`Mascot.kt`)؛ minSdk 24؛ تست‌های واحد JVM اندروید ۸۶ تست‌اند و هنوز روی CI اجرا نشده‌اند (سبز بودن آن‌ها روی CI ادعا نمی‌شود).
+- ویندوز Electron: `package.json` نسخهٔ 9.5.2؛ deps فقط `three` و `marked`؛ بدون CDN/فونت آنلاین؛ وزیرمتن فایل محلی؛ contextIsolation: true، nodeIntegration: false، IPC از contextBridge، CSP بدون اسکریپت خارجی.
+- electron-builder: nsis → `Aura-Setup-v9.5.2.exe`، portable → `Aura-Portable-v9.5.2.exe`، نام نمایشی «آورا»، پشتیبانی ویندوز ۱۰ و ۱۱.
+- CI: جاب اندروید (تست واحد JVM + APK) + جاب Electron (بیلد nsis/portable) — هر دو باید روی تگ `v9.5.2` سبز باشند؛ سه دارایی در ریلیز. (تست‌های اندروید هنوز روی CI اجرا نشده‌اند.)
 
 ## ۱۱) تیک‌های پایان فازها
 

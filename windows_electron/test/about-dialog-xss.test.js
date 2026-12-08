@@ -218,12 +218,12 @@ function ok(name, fn) {
 async function main() {
   /* --- نسخهٔ عادی: متن و ساختار دیالوگ باید عین قبل بماند --- */
   await ok("نسخهٔ عادی: نام، زیرعنوان و فهرست قابلیت‌ها عین قبل رندر می‌شوند", async function () {
-    const app = await loadApp("9.5.1");
+    const app = await loadApp("9.5.2");
     try {
       app.openAbout();
       const name = findByClass(app, "about-name");
       assert.ok(name, "باید div.about-name ساخته شود");
-      assert.strictEqual(name.textContent, "آورا — Aura v9.5.1");
+      assert.strictEqual(name.textContent, "آورا — Aura v9.5.2");
       assert.strictEqual(findByClass(app, "about-sub").textContent, "دستیار هوشمند شخصی تو روی ویندوز");
       const list = findByClass(app, "about-list");
       assert.ok(list, "باید div.about-list ساخته شود");
