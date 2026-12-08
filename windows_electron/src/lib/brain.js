@@ -44,6 +44,10 @@ function systemPrompt(agentName, memoryFacts) {
     "- wikipedia_summary {title, lang}: خلاصه دانشنامه‌ای ویکی‌پدیا\n" +
     "- remember {fact}: ذخیره یک واقعیت در حافظه بلندمدت\n" +
     "- get_time {}: تاریخ و ساعت فعلی\n" +
+    "- calculate {expression}: محاسبهٔ دقیق ریاضی آفلاین (جمع/تفریق/ضرب/تقسیم/توان/پرانتز و توابع sqrt, sin, cos, tan, ln, log, abs, round, min, max و ثابت‌های pi, e) — برای هر محاسبهٔ عددی به‌جای ذهنی از این استفاده کن\n" +
+    "- unit_convert {value, from, to}: تبدیل واحد طول (mm, cm, m, km, in, ft, yd, mi)، جرم (mg, g, kg, t, oz, lb)، دما (c, f, k) و داده (b, kb, mb, gb, tb)\n" +
+    "- get_crypto_price {coin}: قیمت زندهٔ رمزارز به دلار و یورو + تغییر ۲۴ ساعته (نماد مثل btc/eth یا شناسهٔ CoinGecko)\n" +
+    "- create_qr {text}: ساخت QR کد از متن یا لینک و نمایش به کاربر\n" +
     "بعد از دیدن نتیجه ابزار، یا ابزار بعدی را صدا بزن یا پاسخ نهایی کامل را بنویس."
   );
 }
@@ -68,5 +72,5 @@ class Agent{
   async executeTool(name,args){args=args||{};if(name==="remember"){/* سقف حافظه (Finding 9): حداکثر ۵۰ واقعیت، هر کدام حداکثر ۲۰۰ کاراکتر، بدون تکراری؛ واقعیت جدیدِ بعد از سقف قدیمی‌ترین را بیرون می‌اندازد. */const res=addMemoryFact(this.memory,args.fact);if(res.added&&this.deps.saveMemory)this.deps.saveMemory(this.memory);return"در حافظه ذخیره شد.";}if(name==="get_time")return formatLocalTime();const map=toolsMap(this.deps),fn=map[name];if(!fn)return"ابزار ناشناخته: "+name;try{return await fn(args);}catch(exc){return"خطای ابزار "+name+": "+(exc&&exc.message?exc.message:String(exc));}}
 }
 function formatLocalTime(){const d=new Date(),p=n=>(n<10?"0":"")+n;return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());}
-function toolsMap(deps){const openPath=deps&&deps.openPath;return{web_search:a=>tools.toolWebSearch(a),web_fetch:a=>tools.toolWebFetch(a),generate_image:a=>tools.toolGenerateImage(a,openPath),run_python:a=>tools.toolRunPython(a,deps&&deps.pythonGate),write_file:a=>tools.toolWriteFile(a),read_file:a=>tools.toolReadFile(a),get_weather:a=>tools.toolGetWeather(a),get_exchange_rate:a=>tools.toolExchangeRate(a),wikipedia_summary:a=>tools.toolWikipedia(a)};}
+function toolsMap(deps){const openPath=deps&&deps.openPath;return{web_search:a=>tools.toolWebSearch(a),web_fetch:a=>tools.toolWebFetch(a),generate_image:a=>tools.toolGenerateImage(a,openPath),run_python:a=>tools.toolRunPython(a,deps&&deps.pythonGate),write_file:a=>tools.toolWriteFile(a),read_file:a=>tools.toolReadFile(a),get_weather:a=>tools.toolGetWeather(a),get_exchange_rate:a=>tools.toolExchangeRate(a),wikipedia_summary:a=>tools.toolWikipedia(a),calculate:a=>tools.toolCalculate(a),unit_convert:a=>tools.toolUnitConvert(a),get_crypto_price:a=>tools.toolCryptoPrice(a),create_qr:a=>tools.toolCreateQr(a,openPath)};}
 module.exports={APP_NAME:"Aura",APP_VERSION, POLLINATIONS_CHAT,POLLINATIONS_MODEL,FALLBACK_CHAT,FALLBACK_MODEL,MAX_TOOL_ROUNDS,HTTP_TIMEOUT,TOOL_BLOCK_RE,extractToolBlocks,stripToolBlocks,systemPrompt,consumeSseLines,formatLocalTime,requestHeaders,Agent};

@@ -20,13 +20,17 @@
 
 STRINGS_FA = {
     "toolLabels": {
+        "calculate": "ماشین‌حساب",
+        "create_qr": "ساخت QR کد",
         "generate_image": "ساخت تصویر",
+        "get_crypto_price": "قیمت رمزارز",
         "get_exchange_rate": "نرخ ارز",
         "get_time": "ساعت",
         "get_weather": "آب‌وهوا",
         "read_file": "خواندن فایل",
         "remember": "ذخیره در حافظه",
         "run_python": "اجرای کد پایتون",
+        "unit_convert": "تبدیل واحد",
         "web_fetch": "خواندن صفحه",
         "web_search": "جستجوی وب",
         "wikipedia_summary": "ویکی‌پدیا",

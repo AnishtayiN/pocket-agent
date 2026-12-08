@@ -64,7 +64,7 @@ ipcMain.handle("send", async function (ev, text) {
   if (running) return { ok: false, reason: "busy" }; running = true; stopFlag = false;
   const history = loadJson("history.json", []), s = settings(); history.push({ role: "user", content: String(text || "") }); const started = Date.now();
   try {
-    agent = new Agent(s, loadMemory(), { pythonGate: pythonGate }); sendEvent("busy", true);
+    agent = new Agent(s, loadMemory(), { pythonGate: pythonGate, openPath: function (p) { return shell.openPath(p); } }); sendEvent("busy", true);
     const result = await agent.run(history, function (kind, payload) { if (["delta", "reason", "tool", "tool_done"].includes(kind)) sendEvent(kind, payload); }, function () { return stopFlag; });
     history.push({ role: "assistant", content: result.answer }); pushHistory(history); sendEvent("done", { answer: result.answer, reasoning: result.reasoning, stopped: result.stopped, seconds: Math.round((Date.now() - started) / 1000) }); return { ok: true };
   } catch (err) { pushHistory(history); sendEvent("error", (err && err.message) || String(err)); return { ok: false, reason: (err && err.message) || String(err) }; }

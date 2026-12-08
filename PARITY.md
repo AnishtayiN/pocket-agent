@@ -1,6 +1,6 @@
 # فهرست برابری آورا — PARITY.md
 
-> نسخهٔ هدف: **v9.5.0** — «یک چهرهٔ سه‌بعدی برای ویندوز و اندروید»
+> نسخهٔ هدف: **v9.6.0** — «ابزارهای تازه در هر دو پلتفرم + پیش‌نمایش زندهٔ تفکر ویندوز» (پایه: v9.5.0 «یک چهرهٔ سه‌بعدی برای ویندوز و اندروید»)
 > نسخهٔ قدیمی ویندوز (legacy): `legacy/pocket_agent.py` (v9.4.0، tkinter، فقط stdlib) — جایگزین‌شده با `windows_electron/` از v9.5.0
 > منبع اندروید: ماژول `app` (`AiClient.kt`، `AgentViewModel.kt`، `Tools.kt`، `ToolExecutor.kt`، `MemoryStore.kt`، `Voice.kt`، `Processing.kt`، `Ui.kt`)
 > مقصد جدید ویندوز: `windows_electron/` (Electron + Three.js) — مغز پایتون به JavaScript منتقل می‌شود؛ **رفتار مغزها عیناً حفظ می‌شود.**
@@ -37,7 +37,7 @@
 | اتمام سقف | پیام جمع‌بندی | پیام جمع‌بندی «به سقف دور ابزار رسیدم…» |
 | بودجهٔ تاریخچه | برش امن ~۳۲k توکن قبل از ارسال | نگهداری آخرین ۶۰ پیام + system prompt |
 
-## ۳) ابزارها — ویندوز (۱۱ ابزار؛ عین همین رفتار در JS)
+## ۳) ابزارها — ویندوز (۱۵ ابزار؛ عین همین رفتار در JS)
 
 | ابزار | رفتار فعلی (عیناً حفظ شود) | تیک |
 |---|---|---|
@@ -52,12 +52,16 @@
 | `wikipedia_summary` | REST summary | ☐ |
 | `remember` | ذخیره در memory.json | ☐ |
 | `get_time` | زمان محلی | ☐ |
+| `calculate` | ماشین‌حساب امن آفلاین (mathx.js؛ بدون eval) — v9.6.0 | ☐ |
+| `unit_convert` | تبدیل واحد طول/جرم/دما/داده (mathx.js) — v9.6.0 | ☐ |
+| `get_crypto_price` | CoinGecko simple/price بدون کلید (usd,eur + تغییر ۲۴ساعته + ارزش بازار) — v9.6.0 | ☐ |
+| `create_qr` | goqr.me 512×512 margin=16 → workspace/images/qr_<ts>.png → باز شدن — v9.6.0 | ☐ |
 
-برچسب‌های فارسی TOOL_LABELS ویندوز (عیناً): «جستجو در وب»، «خواندن صفحه وب»، «ساخت عکس»، «اجرای پایتون»، «نوشتن فایل»، «خواندن فایل»، «آب‌وهوا»، «نرخ ارز»، «ویکی‌پدیا»، «حافظه بلندمدت»، «ساعت و تاریخ».
+برچسب‌های فارسی TOOL_LABELS ویندوز (عیناً): «جستجو در وب»، «خواندن صفحه وب»، «ساخت عکس»، «اجرای پایتون»، «نوشتن فایل»، «خواندن فایل»، «آب‌وهوا»، «نرخ ارز»، «ویکی‌پدیا»، «حافظه بلندمدت»، «ساعت و تاریخ» + چهار برچسب v9.6.0: «ماشین‌حساب»، «تبدیل واحد»، «قیمت رمزارز»، «ساخت QR کد».
 
-## ۴) ابزارها — اندروید (۳۷ ابزار؛ دست‌نخورده)
+## ۴) ابزارها — اندروید (۴۰ ابزار؛ ۳۷ ابزار قبلی دست‌نخورده + ۳ ابزار v9.6.0)
 
-`get_battery_info، get_device_info، get_current_time، web_search، web_fetch، web_research، generate_image، write_file، read_file، list_files، save_memory، read_memory، delete_memory، process_file، run_python، run_python_file، get_weather، set_timer، set_alarm، add_calendar_event، open_url، share_text، speak، set_flashlight، vibrate، get_network_info، clipboard_read، clipboard_write، update_plan، create_qr، get_exchange_rate، wikipedia_summary، open_dialer، compose_sms، compose_email، open_maps، company_reviews`
+`get_battery_info، get_device_info، get_current_time، web_search، web_fetch، web_research، generate_image، write_file، read_file، list_files، save_memory، read_memory، delete_memory، process_file، run_python، run_python_file، get_weather، set_timer، set_alarm، add_calendar_event، open_url، share_text، speak، set_flashlight، vibrate، get_network_info، clipboard_read، clipboard_write، update_plan، create_qr، get_exchange_rate، wikipedia_summary، open_dialer، compose_sms، compose_email، open_maps، company_reviews، calculate، unit_convert، get_crypto_price`
 
 ## ۵) فرمت داده‌ها و سازگاری (بدون تبدیل — عین نسخه‌های قبلی)
 
@@ -87,6 +91,7 @@
 - ☐ صفحهٔ خوش‌آمد با ۶ چیپ پیشنهاد (محتوای عین فعلی) روی کارت‌های شیشه‌ای
 - ☐ بازپخش تاریخچه هنگام شروع (replay history)
 - ☐ جریان استریم توکن‌به‌توکن + پیش‌نمایش تفکر (reasoning) + شمارندهٔ ابزار
+- ☐ پیش‌نمایش زندهٔ تفکر هنگام استریم (v9.6.0؛ دمِ ۶۰۰ نویسه، در پایان جایگزین با پنل کامل) + میان‌برهای کیبورد (Ctrl+N/E/M/K و Esc)
 - ☐ ردیف ابزار: اسپینر «⠋⠙⠹…» هنگام اجرا، «✓» سبز در پایان، برچسب فارسی ابزار
 - ☐ set_busy: دکمهٔ ارسال ⇄ توقف، غیرفعال‌شدن ورودی در حین کار
 - ☐ صف رویداد (delta/reason/tool/tool_done/done/error) — در JS با صف بین main و renderer
@@ -119,10 +124,10 @@
 
 ## ۱۰) گاردریل‌های نسخه‌بندی و بسته‌بندی
 
-- اندروید: `versionName = "9.5.2"`، `versionCode = 16` — وابستگی Sceneview اضافه نشده است؛ ماسک اندروید با Canvas ساخته شده است (`Mascot.kt`)؛ minSdk 24؛ تست‌های واحد JVM اندروید ۸۶ تست‌اند و هنوز روی CI اجرا نشده‌اند (سبز بودن آن‌ها روی CI ادعا نمی‌شود).
-- ویندوز Electron: `package.json` نسخهٔ 9.5.2؛ deps فقط `three` و `marked`؛ بدون CDN/فونت آنلاین؛ وزیرمتن فایل محلی؛ contextIsolation: true، nodeIntegration: false، IPC از contextBridge، CSP بدون اسکریپت خارجی.
-- electron-builder: nsis → `Aura-Setup-v9.5.2.exe`، portable → `Aura-Portable-v9.5.2.exe`، نام نمایشی «آورا»، پشتیبانی ویندوز ۱۰ و ۱۱.
-- CI: جاب اندروید (تست واحد JVM + APK) + جاب Electron (بیلد nsis/portable) — هر دو باید روی تگ `v9.5.2` سبز باشند؛ سه دارایی در ریلیز. (تست‌های اندروید هنوز روی CI اجرا نشده‌اند.)
+- اندروید: `versionName = "9.6.0"`، `versionCode = 18` — وابستگی Sceneview اضافه نشده است؛ ماسک اندروید با Canvas ساخته شده است (`Mascot.kt`)؛ minSdk 24؛ تست‌های واحد JVM اندروید ۱۰۵ تست‌اند.
+- ویندوز Electron: `package.json` نسخهٔ 9.6.0؛ deps فقط `three` و `marked`؛ بدون CDN/فونت آنلاین؛ وزیرمتن فایل محلی؛ contextIsolation: true، nodeIntegration: false، IPC از contextBridge، CSP بدون اسکریپت خارجی.
+- electron-builder: nsis → `Aura-Setup-v9.6.0.exe`، portable → `Aura-Portable-v9.6.0.exe`، نام نمایشی «آورا»، پشتیبانی ویندوز ۱۰ و ۱۱.
+- CI: جاب اندروید (تست واحد JVM + APK) + جاب Electron (بیلد nsis/portable) — هر دو باید روی تگ `v9.6.0` سبز باشند؛ سه دارایی در ریلیز.
 
 ## ۱۱) تیک‌های پایان فازها
 

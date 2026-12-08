@@ -32,11 +32,29 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.math.BigDecimal
+import java.math.MathContext
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.floor
+import kotlin.math.ln
+import kotlin.math.log10
+import kotlin.math.log2
+import kotlin.math.pow
+import kotlin.math.round
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
 
 data class ToolOutcome(
     val text: String,
@@ -126,6 +144,9 @@ class ToolExecutor(
                 )
                 "open_maps" -> ToolOutcome(openMaps(args.getString("query")))
                 "company_reviews" -> companyReviews(args.getString("query"))
+                "calculate" -> ToolOutcome(calculateExpression(args.optString("expression")))
+                "unit_convert" -> ToolOutcome(convertUnit(args.optDouble("value", Double.NaN), args.optString("from"), args.optString("to")))
+                "get_crypto_price" -> cryptoPrice(args.getString("coin"))
                 else -> ToolOutcome("ابزار ناشناخته: $name")
             }
         } catch (e: Exception) {
@@ -863,6 +884,43 @@ class ToolExecutor(
         }
     }
 
+    // ---------- crypto prices (CoinGecko, keyless) — v9.6.0 ----------
+
+    private suspend fun cryptoPrice(coin: String): ToolOutcome = withContext(Dispatchers.IO) {
+        val raw = coin.trim().lowercase(Locale.US)
+        if (raw.isEmpty()) {
+            return@withContext ToolOutcome("خطا: coin خالی است (نماد مثل btc یا شناسهٔ CoinGecko مثل bitcoin)")
+        }
+        val id = CRYPTO_IDS[raw] ?: raw
+        val url = "https://api.coingecko.com/api/v3/simple/price?ids=" +
+            URLEncoder.encode(id, "UTF-8") +
+            "&vs_currencies=usd,eur&include_24hr_change=true&include_market_cap=true"
+        val req = Request.Builder().url(url).build()
+        http.newCall(req).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            if (!resp.isSuccessful) {
+                return@withContext ToolOutcome("گرفتن قیمت رمزارز ناموفق بود (HTTP ${resp.code})")
+            }
+            val root = try {
+                JSONObject(text)
+            } catch (e: Exception) {
+                return@withContext ToolOutcome("پاسخ قیمت رمزارز قابل خواندن نبود")
+            }
+            val c = root.optJSONObject(id)
+                ?: return@withContext ToolOutcome("رمزارز «$raw» پیدا نشد؛ نماد رایج (btc, eth, …) یا شناسهٔ CoinGecko را امتحان کن")
+            val lines = mutableListOf("قیمت زندهٔ $id (CoinGecko):")
+            if (c.has("usd")) lines.add("دلار: ${formatCryptoPrice(c.getDouble("usd"))} USD")
+            if (c.has("eur")) lines.add("یورو: ${formatCryptoPrice(c.getDouble("eur"))} EUR")
+            if (c.has("usd_24h_change")) {
+                lines.add("تغییر ۲۴ ساعت: ${String.format(Locale.US, "%+.2f", c.getDouble("usd_24h_change"))}%")
+            }
+            if (c.has("usd_market_cap")) {
+                lines.add("ارزش بازار: ${String.format(Locale.US, "%,.0f", c.getDouble("usd_market_cap"))} USD")
+            }
+            ToolOutcome(lines.joinToString("\n"), sources = listOf("https://www.coingecko.com/en/coins/$id"))
+        }
+    }
+
     // ---------- long-term memory ----------
 
     private fun saveMemory(fact: String): String {
@@ -883,6 +941,16 @@ class ToolExecutor(
     }
 
     companion object {
+        /** Common crypto symbols → CoinGecko ids; anything else is sent as an id as-is. */
+        val CRYPTO_IDS: Map<String, String> = mapOf(
+            "btc" to "bitcoin", "eth" to "ethereum", "usdt" to "tether", "bnb" to "binancecoin",
+            "sol" to "solana", "xrp" to "ripple", "usdc" to "usd-coin", "ada" to "cardano",
+            "doge" to "dogecoin", "trx" to "tron", "ton" to "the-open-network", "ltc" to "litecoin",
+            "dot" to "polkadot", "shib" to "shiba-inu", "avax" to "avalanche-2", "link" to "chainlink",
+            "atom" to "cosmos", "matic" to "matic-network", "uni" to "uniswap", "bch" to "bitcoin-cash",
+            "xlm" to "stellar", "etc" to "ethereum-classic"
+        )
+
         /** Persian UI label for each tool, shown as an activity row in the chat. */
         fun label(name: String): String = when (name) {
             "get_battery_info" -> "بررسی باتری"
@@ -922,6 +990,9 @@ class ToolExecutor(
             "compose_email" -> "پیش‌نویس ایمیل"
             "open_maps" -> "نقشه و مسیریابی"
             "company_reviews" -> "اعتبار و نظرات شرکت"
+            "calculate" -> "ماشین‌حساب"
+            "unit_convert" -> "تبدیل واحد"
+            "get_crypto_price" -> "قیمت رمزارز"
             else -> name
         }
 
@@ -1031,6 +1102,15 @@ class ToolExecutor(
                     JSONObject().put("query", strProp("Place name or address, e.g. برج میلاد تهران")), listOf("query")))
                 put(fn("company_reviews", "Look up a company's public reputation: star rating (out of 5), number of reviews and its review-profile link (Trustburn index). Use for 'is X trustworthy / what do people say about X' questions about companies, brands or websites.",
                     JSONObject().put("query", strProp("Company name or domain, e.g. Digikala or digikala.com")), listOf("query")))
+                put(fn("calculate", "Evaluate a math expression EXACTLY, offline (no network). Supports + - * / % ^, parentheses, functions sqrt, abs, sin, cos, tan, asin, acos, atan, ln, log, log2, exp, floor, ceil, round, pow, min, max and constants pi, e, tau (trig in radians). Use it for ANY numeric computation instead of mental math.",
+                    JSONObject().put("expression", strProp("Expression, e.g. (1250*3 + 400)/2 or sqrt(2)^2")), listOf("expression")))
+                put(fn("unit_convert", "Convert between units offline: length (mm, cm, m, km, in, ft, yd, mi), mass (mg, g, kg, t, oz, lb), temperature (c, f, k) and data (b, kb, mb, gb, tb — decimal, 1 kb = 1000 b). Persian unit names like کیلومتر are also accepted.",
+                    JSONObject().put("value", JSONObject().apply { put("type", "number"); put("description", "Value to convert") })
+                        .put("from", strProp("Source unit, e.g. km or کیلومتر"))
+                        .put("to", strProp("Target unit, e.g. mi")),
+                    listOf("value", "from", "to")))
+                put(fn("get_crypto_price", "Get the LIVE price of a cryptocurrency in USD and EUR, plus 24h change and market cap (CoinGecko, keyless). Accepts common symbols (btc, eth, sol, …) or a CoinGecko id (e.g. bitcoin).",
+                    JSONObject().put("coin", strProp("Symbol like btc/eth or CoinGecko id like bitcoin")), listOf("coin")))
             }
         }
     }
@@ -1064,3 +1144,290 @@ internal fun acknowledgePlan(plan: String): String {
     if (steps.isEmpty()) return "پلن خالی است"
     return "پلن ${steps.size} مرحله‌ای به کاربر نشان داده شد. بعد از هر مرحله، وضعیت را با update_plan به‌روز کن."
 }
+
+// ---------- offline math & unit conversion (v9.6.0) ----------
+// رفتار و رشته‌های فارسی عین همتای JS (windows_electron/src/lib/mathx.js)
+// است تا calculate و unit_convert در هر دو پلتفرم یک جواب بدهند.
+// بدون eval و بدون شبکه؛ توابع مثلثاتی بر حسب رادیان. Top-level + internal
+// تا تست‌های JVM بدون Context بتوانند رفتار را پین کنند.
+
+private class CalcException(message: String) : Exception(message)
+
+private fun calcFail(msg: String): Nothing = throw CalcException("خطا: $msg")
+
+private data class CalcTok(val type: String, val num: Double = 0.0, val text: String = "")
+
+private val CALC_CONSTS = mapOf("pi" to Math.PI, "e" to Math.E, "tau" to Math.PI * 2)
+
+private fun calcTokenize(src: String): List<CalcTok> {
+    val tokens = mutableListOf<CalcTok>()
+    var i = 0
+    while (i < src.length) {
+        val ch = src[i]
+        if (ch.isWhitespace()) { i += 1; continue }
+        if (ch in '0'..'9' || ch == '.') {
+            var j = i
+            while (j < src.length && (src[j] in '0'..'9' || src[j] == '.')) j += 1
+            val raw = src.substring(i, j)
+            if (!Regex("^\\d+(\\.\\d+)?$|^\\.\\d+$").matches(raw)) calcFail("عدد نامعتبر «$raw»")
+            tokens.add(CalcTok("num", raw.toDouble()))
+            i = j
+            continue
+        }
+        if (ch in 'a'..'z' || ch in 'A'..'Z') {
+            var j = i
+            while (j < src.length && (src[j] in 'a'..'z' || src[j] in 'A'..'Z' || src[j] in '0'..'9' || src[j] == '_')) j += 1
+            tokens.add(CalcTok("id", text = src.substring(i, j).lowercase(Locale.US)))
+            i = j
+            continue
+        }
+        if (ch in "+-*/%^(),") { tokens.add(CalcTok(ch.toString())); i += 1; continue }
+        calcFail("نویسهٔ غیرمجاز «$ch» در عبارت")
+    }
+    return tokens
+}
+
+private fun calcApplyFunc(name: String, args: List<Double>): Double {
+    val variadic = name == "min" || name == "max"
+    val arity = if (variadic) -1 else if (name == "pow") 2 else 1
+    if (name !in setOf(
+            "sqrt", "abs", "sin", "cos", "tan", "asin", "acos", "atan",
+            "ln", "log", "log2", "exp", "floor", "ceil", "round", "pow", "min", "max"
+        )
+    ) calcFail("تابع ناشناخته «$name»")
+    if (variadic) {
+        if (args.isEmpty()) calcFail("تابع $name دست‌کم یک آرگومان می‌خواهد")
+    } else if (args.size != arity) {
+        calcFail("تابع $name دقیقاً $arity آرگومان می‌خواهد")
+    }
+    val x = args[0]
+    val out = when (name) {
+        "sqrt" -> { if (x < 0) calcFail("ریشهٔ عدد منفی تعریف نشده است"); sqrt(x) }
+        "abs" -> abs(x)
+        "sin" -> sin(x)
+        "cos" -> cos(x)
+        "tan" -> tan(x)
+        "asin", "acos" -> {
+            if (x < -1 || x > 1) calcFail("ورودی $name باید بین ۱- و ۱ باشد")
+            if (name == "asin") asin(x) else acos(x)
+        }
+        "atan" -> atan(x)
+        "ln" -> { if (x <= 0) calcFail("لگاریتم عدد نامثبت تعریف نشده است"); ln(x) }
+        "log" -> { if (x <= 0) calcFail("لگاریتم عدد نامثبت تعریف نشده است"); log10(x) }
+        "log2" -> { if (x <= 0) calcFail("لگاریتم عدد نامثبت تعریف نشده است"); log2(x) }
+        "exp" -> exp(x)
+        "floor" -> floor(x)
+        "ceil" -> ceil(x)
+        "round" -> round(x)
+        "pow" -> args[0].pow(args[1])
+        "min" -> args.min()
+        "max" -> args.max()
+        else -> calcFail("تابع ناشناخته «$name»")
+    }
+    if (!out.isFinite()) calcFail("نتیجه خارج از بازهٔ مجاز است")
+    return out
+}
+
+private class CalcParser(src: String) {
+    private val tokens = calcTokenize(src)
+    private var pos = 0
+
+    fun parse(): Double {
+        val v = parseExpr()
+        if (pos != tokens.size) calcFail("بخش اضافی در انتهای عبارت")
+        if (!v.isFinite()) calcFail("نتیجه خارج از بازهٔ مجاز است")
+        return v
+    }
+
+    private fun peek(): CalcTok? = tokens.getOrNull(pos)
+    private fun take(): CalcTok? = tokens.getOrNull(pos)?.also { pos += 1 }
+    private fun expect(type: String) {
+        val tok = take()
+        if (tok == null || tok.type != type) {
+            calcFail(if (type == ")") "پرانتز بستهٔ «)» پیدا نشد" else "«$type» مورد انتظار بود")
+        }
+    }
+
+    private fun parseExpr(): Double {
+        var v = parseTerm()
+        while (true) {
+            val tok = peek() ?: return v
+            if (tok.type != "+" && tok.type != "-") return v
+            take()
+            val r = parseTerm()
+            v = if (tok.type == "+") v + r else v - r
+        }
+    }
+
+    private fun parseTerm(): Double {
+        var v = parseUnary()
+        while (true) {
+            val tok = peek() ?: return v
+            if (tok.type != "*" && tok.type != "/" && tok.type != "%") return v
+            take()
+            val r = parseUnary()
+            v = when (tok.type) {
+                "*" -> v * r
+                else -> {
+                    if (r == 0.0) calcFail("تقسیم بر صفر")
+                    if (tok.type == "/") v / r else v % r
+                }
+            }
+        }
+    }
+
+    private fun parseUnary(): Double {
+        val tok = peek()
+        if (tok != null && (tok.type == "+" || tok.type == "-")) {
+            take()
+            val v = parseUnary()
+            return if (tok.type == "-") -v else v
+        }
+        return parsePower()
+    }
+
+    private fun parsePower(): Double {
+        val base = parsePrimary()
+        val tok = peek()
+        if (tok != null && tok.type == "^") {
+            take()
+            val exp = parseUnary() // راست‌شرکت‌پذیر: 2^3^2 = 2^(3^2)
+            val out = base.pow(exp)
+            if (!out.isFinite()) calcFail("نتیجه خارج از بازهٔ مجاز است")
+            return out
+        }
+        return base
+    }
+
+    private fun parsePrimary(): Double {
+        val tok = take() ?: calcFail("عبارت ناقص است")
+        when (tok.type) {
+            "num" -> return tok.num
+            "(" -> {
+                val v = parseExpr()
+                expect(")")
+                return v
+            }
+            "id" -> {
+                CALC_CONSTS[tok.text]?.let { return it }
+                if (tok.text !in setOf(
+                        "sqrt", "abs", "sin", "cos", "tan", "asin", "acos", "atan",
+                        "ln", "log", "log2", "exp", "floor", "ceil", "round", "pow", "min", "max"
+                    )
+                ) calcFail("شناسهٔ ناشناخته «${tok.text}»")
+                expect("(")
+                val args = mutableListOf<Double>()
+                if (peek()?.type != ")") {
+                    args.add(parseExpr())
+                    while (peek()?.type == ",") { take(); args.add(parseExpr()) }
+                }
+                expect(")")
+                return calcApplyFunc(tok.text, args)
+            }
+            else -> calcFail("توکن غیرمنتظره در عبارت")
+        }
+    }
+}
+
+/** نمایش عدد: صحیح‌ها بدون اعشار؛ بقیه با ۱۲ رقم بامعنا و بدون صفرهای انتهایی. */
+internal fun formatCalcNumber(x: Double): String {
+    if (x == floor(x) && abs(x) < 1e15) return x.toLong().toString()
+    val a = abs(x)
+    if (a != 0.0 && (a >= 1e15 || a < 1e-9)) {
+        return String.format(Locale.US, "%.9e", x).replace(Regex("\\.?0+e"), "e")
+    }
+    return BigDecimal(x).round(MathContext(12)).stripTrailingZeros().toPlainString()
+}
+
+/** ابزار calculate — محاسبهٔ امن آفلاین؛ خطاها به فارسی برگردانده می‌شوند. */
+internal fun calculateExpression(expr: String?): String {
+    val src = (expr ?: "").trim()
+    if (src.isEmpty()) return "خطا: عبارت خالی است"
+    if (src.length > 500) return "خطا: عبارت بیش از اندازه بلند است (حداکثر ۵۰۰ نویسه)"
+    return try {
+        "نتیجه: $src = " + formatCalcNumber(CalcParser(src).parse())
+    } catch (e: CalcException) {
+        e.message ?: "خطا: عبارت قابل محاسبه نیست"
+    } catch (e: Exception) {
+        "خطا: عبارت قابل محاسبه نیست"
+    }
+}
+
+private data class UnitDef(val cat: String, val factor: Double = 1.0)
+
+private val UNIT_CATEGORIES = mapOf("length" to "طول", "mass" to "جرم", "temperature" to "دما", "data" to "داده")
+
+private val UNITS = mapOf(
+    "mm" to UnitDef("length", 0.001), "cm" to UnitDef("length", 0.01), "m" to UnitDef("length", 1.0),
+    "km" to UnitDef("length", 1000.0), "in" to UnitDef("length", 0.0254), "ft" to UnitDef("length", 0.3048),
+    "yd" to UnitDef("length", 0.9144), "mi" to UnitDef("length", 1609.344),
+    "mg" to UnitDef("mass", 1e-6), "g" to UnitDef("mass", 0.001), "kg" to UnitDef("mass", 1.0),
+    "t" to UnitDef("mass", 1000.0), "oz" to UnitDef("mass", 0.028349523125), "lb" to UnitDef("mass", 0.45359237),
+    "c" to UnitDef("temperature"), "f" to UnitDef("temperature"), "k" to UnitDef("temperature"),
+    "b" to UnitDef("data", 1.0), "kb" to UnitDef("data", 1e3), "mb" to UnitDef("data", 1e6),
+    "gb" to UnitDef("data", 1e9), "tb" to UnitDef("data", 1e12)
+)
+
+private val UNIT_ALIASES = mapOf(
+    "میلی‌متر" to "mm", "میلیمتر" to "mm", "millimeter" to "mm",
+    "سانتی‌متر" to "cm", "سانتیمتر" to "cm", "centimeter" to "cm",
+    "متر" to "m", "meter" to "m",
+    "کیلومتر" to "km", "kilometer" to "km",
+    "اینچ" to "in", "inch" to "in",
+    "فوت" to "ft", "foot" to "ft", "feet" to "ft",
+    "یارد" to "yd", "yard" to "yd",
+    "مایل" to "mi", "mile" to "mi",
+    "میلی‌گرم" to "mg", "میلیگرم" to "mg", "milligram" to "mg",
+    "گرم" to "g", "gram" to "g",
+    "کیلوگرم" to "kg", "کیلو" to "kg", "kilogram" to "kg",
+    "تن" to "t", "ton" to "t",
+    "اونس" to "oz", "ounce" to "oz",
+    "پوند" to "lb", "pound" to "lb",
+    "سلسیوس" to "c", "سانتی‌گراد" to "c", "سانتیگراد" to "c", "celsius" to "c",
+    "فارنهایت" to "f", "fahrenheit" to "f",
+    "کلوین" to "k", "kelvin" to "k",
+    "بایت" to "b", "byte" to "b",
+    "کیلوبایت" to "kb", "kilobyte" to "kb",
+    "مگابایت" to "mb", "megabyte" to "mb",
+    "گیگابایت" to "gb", "gigabyte" to "gb",
+    "ترابایت" to "tb", "terabyte" to "tb"
+)
+
+private fun normalizeUnit(u: String?): String? {
+    val raw = (u ?: "").trim()
+    val s = raw.lowercase(Locale.US)
+    if (UNITS.containsKey(s)) return s
+    return UNIT_ALIASES[raw] ?: UNIT_ALIASES[s]
+}
+
+private fun tempToKelvin(v: Double, unit: String): Double = when (unit) {
+    "c" -> v + 273.15
+    "f" -> (v + 459.67) * 5 / 9
+    else -> v
+}
+
+private fun tempFromKelvin(v: Double, unit: String): Double = when (unit) {
+    "c" -> v - 273.15
+    "f" -> v * 9 / 5 - 459.67
+    else -> v
+}
+
+/** ابزار unit_convert — تبدیل واحد آفلاین؛ پیام‌ها عین همتای JS. */
+internal fun convertUnit(value: Double, from: String?, to: String?): String {
+    if (!value.isFinite()) return "خطا: value باید عدد باشد"
+    val src = normalizeUnit(from) ?: return "خطا: واحد ناشناخته «${(from ?: "").trim()}»"
+    val dst = normalizeUnit(to) ?: return "خطا: واحد ناشناخته «${(to ?: "").trim()}»"
+    val a = UNITS.getValue(src)
+    val b = UNITS.getValue(dst)
+    if (a.cat != b.cat) {
+        return "خطا: واحدها هم‌جنس نیستند («$src» از دستهٔ ${UNIT_CATEGORIES[a.cat]} و «$dst» از دستهٔ ${UNIT_CATEGORIES[b.cat]})"
+    }
+    val out = if (a.cat == "temperature") tempFromKelvin(tempToKelvin(value, src), dst) else value * a.factor / b.factor
+    if (!out.isFinite()) return "خطا: نتیجه خارج از بازهٔ مجاز است"
+    return "تبدیل واحد: ${formatCalcNumber(value)} $src = ${formatCalcNumber(out)} $dst"
+}
+
+/** قیمت رمزارز: بزرگ‌تر از ۱ با جداکنندهٔ هزارگان و ۲ رقم اعشار؛ کوچک‌تر با ۸ رقم. */
+internal fun formatCryptoPrice(v: Double): String =
+    if (abs(v) >= 1) String.format(Locale.US, "%,.2f", v)
+    else String.format(Locale.US, "%.8f", v).trimEnd('0').trimEnd('.')

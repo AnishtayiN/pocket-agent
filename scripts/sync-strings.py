@@ -90,7 +90,7 @@ def render_kotlin(data):
     lines += [
         "// The remaining shared labels (read_file, get_weather, get_exchange_rate,",
         "// wikipedia_summary) are worded identically in ToolExecutor.label().",
-        "// Android-only tools (~28: get_battery_info, set_timer, speak, …) have no",
+        "// Android-only tools (25: get_battery_info, set_timer, speak, …) have no",
         "// fa.json entry at all — they exist only in ToolExecutor.label().",
         "//",
         "// «در حال پاسخ دادن…» is intentionally absent: it exists only in Kotlin",

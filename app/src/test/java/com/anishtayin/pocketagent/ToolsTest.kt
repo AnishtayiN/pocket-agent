@@ -60,8 +60,8 @@ class ToolsTest {
     // ---------- specs ----------
 
     @Test
-    fun specs_hasThirtySevenTools() {
-        assertEquals(37, ToolExecutor.specs().length())
+    fun specs_hasFortyTools() {
+        assertEquals(40, ToolExecutor.specs().length())
     }
 
     @Test
@@ -182,5 +182,126 @@ class ToolsTest {
     @Test
     fun acknowledgePlan_blankLinesAreIgnored() {
         assertTrue(acknowledgePlan("step one\n\n\nstep two\n").contains("2 مرحله‌ای"))
+    }
+
+    // ---------- calculateExpression (v9.6.0) ----------
+
+    @Test
+    fun calculate_basicArithmetic() {
+        assertEquals("نتیجه: 2+3*4 = 14", calculateExpression("2+3*4"))
+        assertEquals("نتیجه: (1250*3 + 400)/2 = 2075", calculateExpression("(1250*3 + 400)/2"))
+    }
+
+    @Test
+    fun calculate_powerIsRightAssociativeAndUnaryMinusBindsLooser() {
+        assertEquals("نتیجه: 2^3^2 = 512", calculateExpression("2^3^2"))
+        assertEquals("نتیجه: -2^2 = -4", calculateExpression("-2^2"))
+        assertEquals("نتیجه: 2^-3 = 0.125", calculateExpression("2^-3"))
+    }
+
+    @Test
+    fun calculate_functionsAndConstants() {
+        assertEquals("نتیجه: sqrt(16) = 4", calculateExpression("sqrt(16)"))
+        assertEquals("نتیجه: max(3, 7, 2) = 7", calculateExpression("max(3, 7, 2)"))
+        assertEquals("نتیجه: round(pi*100) = 314", calculateExpression("round(pi*100)"))
+        assertEquals("نتیجه: abs(-5) + ln(e) = 6", calculateExpression("abs(-5) + ln(e)"))
+    }
+
+    @Test
+    fun calculate_floatingPointIsRoundedTo12SignificantDigits() {
+        assertEquals("نتیجه: 0.1+0.2 = 0.3", calculateExpression("0.1+0.2"))
+    }
+
+    @Test
+    fun calculate_persianErrors() {
+        assertEquals("خطا: عبارت خالی است", calculateExpression("   "))
+        assertEquals("خطا: تقسیم بر صفر", calculateExpression("1/0"))
+        assertEquals("خطا: ریشهٔ عدد منفی تعریف نشده است", calculateExpression("sqrt(-1)"))
+        assertEquals("خطا: پرانتز بستهٔ «)» پیدا نشد", calculateExpression("(2+3"))
+        assertEquals("خطا: شناسهٔ ناشناخته «foo»", calculateExpression("foo"))
+        assertTrue(calculateExpression("2+2; drop").startsWith("خطا: نویسهٔ غیرمجاز"))
+        assertTrue(calculateExpression("x".repeat(501)).startsWith("خطا: عبارت بیش از اندازه بلند"))
+    }
+
+    @Test
+    fun calculate_noCodeExecutionPossible() {
+        // شبیه eval نیست: فراخوانی تابعِ ناشناخته و الحاق رشته رد می‌شود
+        assertTrue(calculateExpression("exec(1)").startsWith("خطا: شناسهٔ ناشناخته"))
+        assertTrue(calculateExpression("\"a\"+\"b\"").startsWith("خطا: نویسهٔ غیرمجاز"))
+    }
+
+    // ---------- convertUnit (v9.6.0) ----------
+
+    @Test
+    fun convert_lengthAndMass() {
+        assertEquals("تبدیل واحد: 1 km = 1000 m", convertUnit(1.0, "km", "m"))
+        assertEquals("تبدیل واحد: 1 mi = 1.609344 km", convertUnit(1.0, "mi", "km"))
+        assertEquals("تبدیل واحد: 2.5 kg = 2500 g", convertUnit(2.5, "kg", "g"))
+    }
+
+    @Test
+    fun convert_temperature() {
+        assertEquals("تبدیل واحد: 100 c = 212 f", convertUnit(100.0, "c", "f"))
+        assertEquals("تبدیل واحد: 0 c = 273.15 k", convertUnit(0.0, "c", "k"))
+        assertEquals("تبدیل واحد: -40 f = -40 c", convertUnit(-40.0, "f", "c"))
+    }
+
+    @Test
+    fun convert_persianAliases() {
+        assertEquals("تبدیل واحد: 5 km = 5000 m", convertUnit(5.0, "کیلومتر", "متر"))
+        assertEquals("تبدیل واحد: 1 kg = 1000 g", convertUnit(1.0, "کیلوگرم", "گرم"))
+    }
+
+    @Test
+    fun convert_dataUnitsAreDecimal() {
+        assertEquals("تبدیل واحد: 1 gb = 1000 mb", convertUnit(1.0, "gb", "mb"))
+    }
+
+    @Test
+    fun convert_persianErrors() {
+        assertEquals("خطا: value باید عدد باشد", convertUnit(Double.NaN, "m", "km"))
+        assertEquals("خطا: واحد ناشناخته «parsec»", convertUnit(1.0, "parsec", "m"))
+        assertTrue(convertUnit(1.0, "kg", "m").startsWith("خطا: واحدها هم‌جنس نیستند"))
+    }
+
+    // ---------- crypto helpers (v9.6.0) ----------
+
+    @Test
+    fun crypto_symbolMapHasCommonCoins() {
+        assertEquals("bitcoin", ToolExecutor.CRYPTO_IDS["btc"])
+        assertEquals("ethereum", ToolExecutor.CRYPTO_IDS["eth"])
+        assertEquals("the-open-network", ToolExecutor.CRYPTO_IDS["ton"])
+    }
+
+    @Test
+    fun crypto_priceFormatting() {
+        assertEquals("67,432.10", formatCryptoPrice(67432.1))
+        assertEquals("0.00001234", formatCryptoPrice(0.00001234))
+    }
+
+    @Test
+    fun label_newToolsHavePersianLabels() {
+        assertEquals("ماشین‌حساب", ToolExecutor.label("calculate"))
+        assertEquals("تبدیل واحد", ToolExecutor.label("unit_convert"))
+        assertEquals("قیمت رمزارز", ToolExecutor.label("get_crypto_price"))
+    }
+
+    @Test
+    fun specs_newToolsRequireTheirCoreParams() {
+        assertEquals(
+            listOf("expression"),
+            specByName("calculate").getJSONObject("parameters")
+                .getJSONArray("required").toStringList()
+        )
+        assertEquals(
+            listOf("value", "from", "to"),
+            specByName("unit_convert").getJSONObject("parameters")
+                .getJSONArray("required").toStringList()
+        )
+        assertEquals(
+            listOf("coin"),
+            specByName("get_crypto_price").getJSONObject("parameters")
+                .getJSONArray("required").toStringList()
+        )
     }
 }

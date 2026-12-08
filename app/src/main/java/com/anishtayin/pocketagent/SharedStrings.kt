@@ -17,7 +17,7 @@ package com.anishtayin.pocketagent
 //   write_file: live Android "نوشتن فایل" — fa.json "ذخیره فایل"
 // The remaining shared labels (read_file, get_weather, get_exchange_rate,
 // wikipedia_summary) are worded identically in ToolExecutor.label().
-// Android-only tools (~28: get_battery_info, set_timer, speak, …) have no
+// Android-only tools (25: get_battery_info, set_timer, speak, …) have no
 // fa.json entry at all — they exist only in ToolExecutor.label().
 //
 // «در حال پاسخ دادن…» is intentionally absent: it exists only in Kotlin
@@ -26,13 +26,17 @@ package com.anishtayin.pocketagent
 /** Shared Persian strings — generated reference; see the header above. */
 object SharedStrings {
     val toolLabels: Map<String, String> = mapOf(
+        "calculate" to "ماشین‌حساب",
+        "create_qr" to "ساخت QR کد",
         "generate_image" to "ساخت تصویر",
+        "get_crypto_price" to "قیمت رمزارز",
         "get_exchange_rate" to "نرخ ارز",
         "get_time" to "ساعت",
         "get_weather" to "آب‌وهوا",
         "read_file" to "خواندن فایل",
         "remember" to "ذخیره در حافظه",
         "run_python" to "اجرای کد پایتون",
+        "unit_convert" to "تبدیل واحد",
         "web_fetch" to "خواندن صفحه",
         "web_search" to "جستجوی وب",
         "wikipedia_summary" to "ویکی‌پدیا",

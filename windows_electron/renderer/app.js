@@ -361,9 +361,33 @@ function startStreaming() {
   const caret = document.createElement("span");
   caret.className = "stream-caret";
   body.appendChild(caret);
+  /* پیش‌نمایش زندهٔ تفکر (v9.6.0 — برابری با اندروید): تا اولین توکن
+     reasoning مخفی است؛ با رسیدن توکن باز می‌شود و دمِ متن را نشان می‌دهد.
+     در پایان، جای خود را به details کاملِ فوتر می‌دهد. */
+  state.streamReason = "";
+  const reasonDet = document.createElement("details");
+  reasonDet.className = "reasoning reasoning-live hidden";
+  const reasonSum = document.createElement("summary");
+  reasonSum.textContent = "فرایند فکر ایجنت (زنده)";
+  const reasonBody = document.createElement("div");
+  reasonBody.className = "reasoning-body";
+  reasonDet.appendChild(reasonSum);
+  reasonDet.appendChild(reasonBody);
+  bub.appendChild(reasonDet);
   bub.appendChild(body);
   row.appendChild(bub);
-  state.streamMsg = { row: row, bub: bub, body: body, caret: caret };
+  state.streamMsg = { row: row, bub: bub, body: body, caret: caret, reasonDet: reasonDet, reasonBody: reasonBody };
+}
+
+/* توکن reasoning رسید: دمِ ۶۰۰ نویسهٔ آخر را زنده نشان بده (عین اندروید). */
+function appendReasoning(text) {
+  if (!state.streamMsg) startStreaming();
+  state.streamReason += text;
+  const sm = state.streamMsg;
+  sm.reasonBody.textContent = state.streamReason.slice(-600);
+  sm.reasonDet.classList.remove("hidden");
+  sm.reasonDet.open = true;
+  scrollBottom();
 }
 
 /* ------------------------------------------------------------ تروتل رندر استریم (Finding 19):
@@ -429,6 +453,7 @@ function finishStreaming(answer, reasoning, stopped, seconds) {
   state.streamMsg = null;
   state.streaming = false;
   sm.caret.remove();
+  if (sm.reasonDet) sm.reasonDet.remove(); // نسخهٔ زنده جایش را به details کامل فوتر می‌دهد
   const finalText = answer || state.streamBuf;
   sm.body.replaceChildren(renderMarkdown(finalText));
   sm.bub.classList.remove("streaming");
@@ -522,7 +547,7 @@ window.aura.onEvent(function (kind, payload) {
       if (payload) { appendDelta(payload); setMascot("speaking"); }
       break;
     case "reason":
-      if (payload) setStatusText("در حال فکر کردن…", true);
+      if (payload) { appendReasoning(payload); setStatusText("در حال فکر کردن…", true); }
       break;
     case "tool":
       state.toolCount += 1;
@@ -587,6 +612,7 @@ window.aura.onEvent(function (kind, payload) {
           state.streamMsg = null;
           state.streaming = false;
           sm.caret.remove();
+          if (sm.reasonDet) sm.reasonDet.remove();
           if (state.streamBuf.trim()) {
             sm.body.replaceChildren(renderMarkdown(state.streamBuf));
             sm.bub.classList.add("error");
@@ -677,6 +703,30 @@ $("btn-memory").addEventListener("click", openMemoryDialog);
 $("btn-name").addEventListener("click", openRenameDialog);
 $("btn-settings").addEventListener("click", openSettingsDialog);
 $("btn-about").addEventListener("click", openAboutDialog);
+
+/* ------------------------------------------------------------ میان‌برهای کیبورد (v9.6.0)
+   Ctrl+N گفت‌وگوی جدید · Ctrl+E خروجی گفتگو · Ctrl+M حافظه · Ctrl+K فوکوس ورودی
+   Esc توقف کار جاری / بستن حالت صوتی. روی window ثبت می‌شود تا در همهٔ
+   حالت‌ها (حتی وقتی فوکوس روی ورودی نیست) کار کند. */
+window.addEventListener("keydown", function (ev) {
+  if (ev.key === "Escape") {
+    if (state.busy) { ev.preventDefault(); window.aura.stop(); }
+    else if (!$("voice-overlay").classList.contains("hidden")) {
+      if ("speechSynthesis" in window) speechSynthesis.cancel();
+      openVoiceOverlay(false);
+    }
+    return;
+  }
+  if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+  const k = (ev.key || "").toLowerCase();
+  if (k === "n") { ev.preventDefault(); $("btn-new").click(); }
+  else if (k === "e") { ev.preventDefault(); $("btn-export").click(); }
+  else if (k === "m") { ev.preventDefault(); openMemoryDialog(); }
+  else if (k === "k") { ev.preventDefault(); $("entry").focus(); }
+});
+$("btn-new").title = "گفت‌وگوی جدید (Ctrl+N)";
+$("btn-export").title = "خروجی گفتگو (Ctrl+E)";
+$("btn-memory").title = "حافظه بلندمدت (Ctrl+M)";
 
 /* ------------------------------------------------------------ دیالوگ شیشه‌ای */
 function openDialog(title, buildBody) {
@@ -910,8 +960,11 @@ function openAboutDialog() {
       "• تحقیق زنده در وب با ذکر منابع و خواندن کامل صفحات",
       "• اجرای واقعی پایتون روی همین کامپیوتر + نوشتن و خواندن فایل",
       "• ساخت تصویر با هوش مصنوعی (باز شدن خودکار)",
-      "• آب‌وهوای زنده، نرخ ارز، خلاصه ویکی‌پدیا",
-      "• حافظه بلندمدت، پاسخ استریم زنده، حالت توقف",
+      "• آب‌وهوای زنده، نرخ ارز، قیمت رمزارز، خلاصه ویکی‌پدیا",
+      "• ماشین‌حساب دقیق، تبدیل واحد، ساخت QR کد",
+      "• حافظه بلندمدت، پاسخ استریم زنده، پیش‌نمایش زندهٔ تفکر، حالت توقف",
+      "",
+      "میان‌برها: Ctrl+N گفت‌وگوی جدید · Ctrl+E خروجی · Ctrl+M حافظه · Ctrl+K ورودی · Esc توقف",
       "",
       "مغز: سرویس رایگان بدون کلید با پشتیبان خودکار.",
       "داده‌ها در %APPDATA%\\Aura نگهداری می‌شوند.",

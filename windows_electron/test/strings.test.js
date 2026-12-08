@@ -2,8 +2,9 @@
 /*
  * تست رشته‌های مشترک فارسی (Finding 36, P3):
  * windows_electron/strings/fa.json تنها منبع حقیقت برای رشته‌هایی است که
- * در دست‌کم دو ران‌تایم یکسان‌اند (۱۱ برچسب ابزار مشترک JS و پایتونِ
- * قدیمی، نام «آورا»، وضعیت «در حال فکر کردن…»). ران‌تایم JS در زمان
+ * در دست‌کم دو ران‌تایم یکسان‌اند (۱۵ برچسب ابزار: ۱۱ مشترک JS و پایتونِ
+ * قدیمی + ۴ ابزار جدید v9.6.0 مشترک JS و اندروید، نام «آورا»، وضعیت
+ * «در حال فکر کردن…»). ران‌تایم JS در زمان
  * اجرا از همین فایل می‌خواند (لودر Node + IPC bootstrap)؛ فایل‌های
  * تولیدشدهٔ Kotlin و Python فقط مرجعِ متعارفِ کامیت‌شده‌اند، نه سیم‌کشیِ
  * زنده — جدول زندهٔ اندروید ToolExecutor.label() و جدول زندهٔ پایتونِ
@@ -44,6 +45,10 @@ const PYTHON_COMMITTED = path.join(ROOT, "..", "legacy", "strings_fa.py");
 /* برچسب‌های مورد انتظار — عین مقدارهای امروزِ app.js و pocket_agent.py؛
    این تست نگهبان است که هیچ‌کس هنگام جابه‌جایی، واژه‌ای را عوض نکند. */
 const EXPECTED_LABELS = {
+  calculate: "ماشین‌حساب",
+  create_qr: "ساخت QR کد",
+  get_crypto_price: "قیمت رمزارز",
+  unit_convert: "تبدیل واحد",
   web_search: "جستجوی وب",
   web_fetch: "خواندن صفحه",
   generate_image: "ساخت تصویر",
@@ -433,7 +438,7 @@ function runGenerator(kotlinOut, pythonOut) {
 
 async function main() {
   /* --- لودر Node --- */
-  await ok("loader: ۱۱ برچسب ابزار را دقیقاً برابر fa.json برمی‌گرداند", async function () {
+  await ok("loader: ۱۵ برچسب ابزار را دقیقاً برابر fa.json برمی‌گرداند", async function () {
     const { loadStrings } = require("../src/lib/strings");
     const data = loadStrings();
     assert.deepStrictEqual(data.toolLabels, EXPECTED_LABELS, "برچسب‌ها باید عین fa.json باشند");
@@ -525,7 +530,7 @@ async function main() {
   });
 
   /* --- فرایند اصلی: bootstrap --- */
-  await ok("main: bootstrap فیلد toolLabels را با ۱۱ برچسب fa.json برمی‌گرداند", async function () {
+  await ok("main: bootstrap فیلد toolLabels را با ۱۵ برچسب fa.json برمی‌گرداند", async function () {
     const m = loadMain();
     assert.ok(typeof m.handlers["bootstrap"] === "function", "هندلر bootstrap باید ثبت شده باشد");
     const res = await m.handlers["bootstrap"](m.event);

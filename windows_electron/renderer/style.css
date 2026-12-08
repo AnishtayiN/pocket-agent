@@ -372,6 +372,9 @@ body.unfocused .aurora-wash, body.unfocused .orb { animation-play-state: paused;
   padding: 4px 13px 11px; color: var(--muted); font-size: 12.5px; line-height: 1.9;
   white-space: pre-wrap; max-height: 260px; overflow-y: auto;
 }
+/* پیش‌نمایش زندهٔ تفکر هنگام استریم (v9.6.0) — بالای متن پاسخ */
+.reasoning-live { margin: 0 0 8px; border-color: rgba(34, 211, 238, 0.25); }
+.reasoning-live .reasoning-body { max-height: 140px; }
 
 /* نشانگر چشمک‌زن استریم */
 .stream-caret {
