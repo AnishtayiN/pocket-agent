@@ -6,20 +6,20 @@
 تأیید خودتان — کد پایتون اجرا کند. رابط کاربری فارسی و راست‌به‌چپ است و زبان
 پیش‌فرض برنامه `fa` است.
 
-> **نسخهٔ فعلی: 9.5.2** — نسخه را تغییر ندهید؛ شمارهٔ نسخه در
-> `windows_electron/package.json` و `app/build.gradle.kts` روی 9.5.2 قفل شده است.
+> **نسخهٔ فعلی: 9.6.0** — شمارهٔ نسخه در
+> `windows_electron/package.json` و `app/build.gradle.kts` روی 9.6.0 قفل شده است.
 
 ## نصب
 
 ### ویندوز
 
-1. از صفحهٔ Releases مخزن، فایل نصب‌کنندهٔ ویندوز (`Aura-Setup-v9.5.2.exe`)
-   یا نسخهٔ قابل‌حمل (`Aura-Portable-v9.5.2.exe`) را دانلود و اجرا کنید.
+1. از صفحهٔ Releases مخزن، فایل نصب‌کنندهٔ ویندوز (`Aura-Setup-v9.6.0.exe`)
+   یا نسخهٔ قابل‌حمل (`Aura-Portable-v9.6.0.exe`) را دانلود و اجرا کنید.
 2. یا از روی سورس اجرا کنید (به بخش «ساخت از روی سورس» نگاه کنید).
 
 ### اندروید
 
-1. فایل APK نسخهٔ 9.5.2 را از صفحهٔ Releases دانلود کنید.
+1. فایل APK نسخهٔ 9.6.0 را از صفحهٔ Releases دانلود کنید.
 2. روی گوشی نصب کنید. اندروید ۷ به بالا پشتیبانی می‌شود (`minSdk = 24`).
 
 > **فقط پردازندهٔ ۶۴ بیتی ARM:** این APK فقط روی گوشی‌های ۶۴ بیتی ARM
@@ -49,7 +49,7 @@
 ```bash
 cd windows_electron
 npm ci        # یا npm install
-npm test      # اجرای تست‌ها (۱۷ فایل تست با node، در مجموع ۲۰۵ بررسی)
+npm test      # اجرای تست‌ها (۲۷ فایل تست با node، در مجموع ۳۱۸ بررسی)
 npm start     # اجرای برنامه
 npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌حمل — خروجی در dist/
 ```
@@ -57,7 +57,7 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 ### اندروید (Kotlin + Jetpack Compose)
 
 ```bash
-./gradlew test --no-daemon            # اجرای تست‌های واحد (۸۶ تست واحد JVM؛ هنوز روی CI اجرا نشده‌اند)
+./gradlew test --no-daemon            # اجرای تست‌های واحد (۱۰۵ تست واحد JVM)
 ./gradlew assembleRelease --no-daemon # ساخت APK نسخهٔ انتشار
 ```
 
@@ -65,7 +65,7 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 
 ### نسخهٔ ویندوز
 
-دستیار ویندوز ۱۱ ابزار دارد (۹ ابزار در `toolsMap` به‌علاوهٔ ۲ ابزار داخلی؛ فهرست کامل در `windows_electron/src/lib/brain.js`):
+دستیار ویندوز ۱۵ ابزار دارد (۱۳ ابزار در `toolsMap` به‌علاوهٔ ۲ ابزار داخلی؛ فهرست کامل در `windows_electron/src/lib/brain.js`):
 
 - `web_search` — جست‌وجوی وب
 - `web_fetch` — خواندن محتوای یک صفحهٔ وب
@@ -77,11 +77,16 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 - `wikipedia_summary` — خلاصهٔ مقالهٔ ویکی‌پدیا
 - `remember` — ذخیره در حافظه
 - `get_time` — تاریخ و ساعت
+- `calculate` — ماشین‌حساب دقیق و امن آفلاین (بدون eval)
+- `unit_convert` — تبدیل واحد طول، جرم، دما و داده (با نام فارسی واحدها)
+- `get_crypto_price` — قیمت زندهٔ رمزارز (دلار/یورو، تغییر ۲۴ ساعته، ارزش بازار)
+- `create_qr` — ساخت QR کد از متن یا لینک
 
 ### نسخهٔ اندروید
 
-نسخهٔ اندروید (Kotlin + Compose، با Chaquopy) ابزارهایی از جمله اجرای پایتون
-(داخل خود برنامه)، جست‌وجوی وب، ساخت تصویر و خواندن/نوشتن فایل را دارد.
+نسخهٔ اندروید (Kotlin + Compose، با Chaquopy) ۴۰ ابزار دارد؛ از جمله اجرای پایتون
+(داخل خود برنامه)، جست‌وجوی وب، ساخت تصویر، خواندن/نوشتن فایل، ماشین‌حساب،
+تبدیل واحد و قیمت زندهٔ رمزارز.
 
 ### اجرای پایتون — با تأیید شما
 
@@ -132,9 +137,10 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 | گفت‌وگو (پشتیبان، فقط وقتی اصلی جواب ندهد) | APIsFreeLLM — `api.apisfreellm.com` |
 | جست‌وجوی وب و خواندن صفحه | Keenable — `api.keenable.ai` |
 | جست‌وجوی وب (پشتیبان، فقط اندروید — وقتی Keenable جواب ندهد یا چیزی برنگرداند) | FreeSerp — `freeserp.ai` |
-| ساخت QR کد (فقط اندروید) | goqr.me — `api.qrserver.com` |
 | اعتبار و نظرات شرکت (فقط اندروید) | Trustburn — `api.trustburn.com` |
 | ساخت تصویر | Pollinations — `image.pollinations.ai` |
+| قیمت رمزارز | CoinGecko — `api.coingecko.com` |
+| ساخت QR کد | goqr.me — `api.qrserver.com` |
 | آب‌وهوا | wttr.in |
 | نرخ ارز | open.er-api.com |
 | خلاصهٔ ویکی‌پدیا | wikipedia.org |
@@ -189,9 +195,9 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 ## English summary
 
 **Aura** is a Persian-first personal AI assistant for Windows (Electron) and
-Android (Kotlin + Jetpack Compose), version 9.5.2. It chats, searches the web,
+Android (Kotlin + Jetpack Compose), version 9.6.0. It chats, searches the web,
 fetches pages, generates images, checks weather and exchange rates, reads and
-writes files in its workspace, and runs Python code — on Windows only after
+writes files in its workspace, calculates math offline, converts units, checks live crypto prices, makes QR codes, and runs Python code — on Windows only after
 your explicit confirmation, and only if Python 3 is installed on the system.
 Android bundles Python in-app (Chaquopy), so no separate install is needed
 there. The Android APK is arm64-v8a only: Android 7+ on 64-bit ARM phones;
