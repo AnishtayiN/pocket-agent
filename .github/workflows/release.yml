@@ -123,13 +123,20 @@ jobs:
       # Optional Windows code-signing (Finding 37, P3): WIN_CSC_LINK holds
       # the base64-encoded .p12/.pfx certificate and WIN_CSC_KEY_PASSWORD
       # its password. electron-builder signs only when CSC_LINK is set, so
-      # builds stay green while the secrets are absent.
+      # builds stay green while the secrets are absent. NOTE: the `secrets`
+      # context is NOT allowed in step `if:` conditions (GitHub rejects the
+      # whole workflow file), so the empty-secret check lives in the shell.
       - name: Prepare code-signing certificate
-        if: ${{ secrets.WIN_CSC_LINK != '' }}
         shell: pwsh
+        env:
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
         run: |
+          if ([string]::IsNullOrEmpty($env:WIN_CSC_LINK)) {
+            Write-Host "No WIN_CSC_LINK secret; building unsigned (SmartScreen will warn)."
+            exit 0
+          }
           $pfx = Join-Path $env:RUNNER_TEMP "aura-codesign.pfx"
-          [Convert]::FromBase64String("${{ secrets.WIN_CSC_LINK }}") |
+          [Convert]::FromBase64String($env:WIN_CSC_LINK) |
             Set-Content -Path $pfx -AsByteStream
           "CSC_LINK=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
