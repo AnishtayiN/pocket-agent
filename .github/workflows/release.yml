@@ -140,10 +140,15 @@ jobs:
             Set-Content -Path $pfx -AsByteStream
           "CSC_LINK=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
+      # Single publisher for this release is the `release` job below
+      # (softprops/action-gh-release). electron-builder would otherwise
+      # try to publish itself on tag builds (the `publish` block in
+      # package.json exists for electron-updater) and fail without a
+      # GH_TOKEN, so never publish from this step.
       - name: Build installer + portable
         env:
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
-        run: npm run dist
+        run: npm run dist -- -p never
 
       - uses: actions/upload-artifact@v4
         with:

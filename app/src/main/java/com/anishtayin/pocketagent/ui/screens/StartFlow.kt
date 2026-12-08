@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -134,9 +133,7 @@ private fun Onboarding(viewModel: AgentViewModel, p: PocketPalette, onDone: () -
             "چیزهای مهم درباره تو را یادم می‌ماند — اسمت، علاقه‌ها و کارهایت. هر وقت خواستی فراموش کنم، از تنظیمات پاکش کن."
         )
     )
-    val pagerState = rememberSaveable(saver = PagerState.Saver) {
-        PagerState(pageCount = { pages.size })
-    }
+    val pagerState = rememberPagerState(pageCount = { pages.size })
     val scope = rememberCoroutineScope()
     Column(
         modifier = Modifier
