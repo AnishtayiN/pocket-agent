@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlinAndroid)
     alias(libs.plugins.kotlinCompose)
     alias(libs.plugins.chaquopy)
+    alias(libs.plugins.ktlint)
 }
 
 android {
@@ -69,4 +70,6 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.pdfbox.android)
     implementation(libs.androidx.palette.ktx)
+    testImplementation(libs.junit.junit)
+    testImplementation(libs.org.json)
 }

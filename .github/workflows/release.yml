@@ -25,20 +25,56 @@ jobs:
           chmod +x gradlew
           ./gradlew test --no-daemon
 
-      - name: Generate release keystore
+      # Signing key: prefer the persistent release keystore from GitHub
+      # Secrets (ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD /
+      # ANDROID_KEY_ALIAS / ANDROID_KEY_PASSWORD). Until the owner adds
+      # those secrets, fall back to a fresh temporary keystore exactly as
+      # before, so the build stays green. The hardcoded `pocketagent`
+      # values below belong ONLY to that throwaway fallback keystore.
+      - name: Prepare release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/release.keystore" \
-            -storepass pocketagent -keypass pocketagent \
-            -alias pocket -keyalg RSA -keysize 2048 -validity 3650 \
-            -dname "CN=Pocket Agent, O=AnishtayiN"
+          # All four signing secrets must be set together, or none at all.
+          # A partial setup (e.g. password set but keystore unset) would
+          # otherwise silently generate a temp keystore here while the
+          # Build step passes the owner's secret password to Gradle, which
+          # fails cryptically ("keystore was tampered with"). Fail loudly.
+          SET_COUNT=0
+          [ -n "$KEYSTORE_B64" ] && SET_COUNT=$((SET_COUNT + 1))
+          [ -n "$KEYSTORE_PASSWORD" ] && SET_COUNT=$((SET_COUNT + 1))
+          [ -n "$KEY_ALIAS" ] && SET_COUNT=$((SET_COUNT + 1))
+          [ -n "$KEY_PASSWORD" ] && SET_COUNT=$((SET_COUNT + 1))
+          if [ "$SET_COUNT" -gt 0 ] && [ "$SET_COUNT" -lt 4 ]; then
+            echo "::error::Only $SET_COUNT of the four Android signing secrets are set (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD). Set all four secrets, or remove all of them to use the temporary keystore."
+            exit 1
+          fi
+          if [ -n "$KEYSTORE_B64" ]; then
+            if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is set but one of ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS or ANDROID_KEY_PASSWORD is missing. Set all four secrets, or remove all of them to use the temporary keystore."
+              exit 1
+            fi
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "::notice::Signing with the persistent release keystore from GitHub Secrets."
+          else
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/release.keystore" \
+              -storepass pocketagent -keypass pocketagent \
+              -alias pocket -keyalg RSA -keysize 2048 -validity 3650 \
+              -dname "CN=Pocket Agent, O=AnishtayiN"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret is not set — signing with a temporary keystore. Users will need to uninstall before updating."
+          fi
 
       - name: Build release APK
         env:
           KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
-          KEYSTORE_PASSWORD: pocketagent
-          KEY_ALIAS: pocket
-          KEY_PASSWORD: pocketagent
+          # Secrets when set; the temporary-keystore values otherwise.
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'pocketagent' }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'pocket' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || 'pocketagent' }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
@@ -49,11 +85,94 @@ jobs:
           name: aura-apk
           path: "Aura-*.apk"
 
-      - name: Publish GitHub Release
+  windows-electron:
+    name: Windows EXE (Electron)
+    # Independent of the `android` job (Finding 35): an Android build
+    # failure must not kill the Windows build/tests. This job consumes
+    # nothing from Android - no job outputs, no artifacts - and publishes
+    # nothing itself; the `release` job below collects both artifacts.
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows_electron
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify version matches tag
         if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}" -replace '^v', ''
+          $pkg = (Get-Content package.json | ConvertFrom-Json).version
+          if ($tag -ne $pkg) {
+            Write-Error "Version mismatch: tag=v$tag but package.json=$pkg"
+            exit 1
+          }
+          Write-Host "Version OK: v$pkg"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run brain tests
+        run: npm test
+
+      # Optional Windows code-signing (Finding 37, P3): WIN_CSC_LINK holds
+      # the base64-encoded .p12/.pfx certificate and WIN_CSC_KEY_PASSWORD
+      # its password. electron-builder signs only when CSC_LINK is set, so
+      # builds stay green while the secrets are absent.
+      - name: Prepare code-signing certificate
+        if: ${{ secrets.WIN_CSC_LINK != '' }}
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "aura-codesign.pfx"
+          [Convert]::FromBase64String("${{ secrets.WIN_CSC_LINK }}") |
+            Set-Content -Path $pfx -AsByteStream
+          "CSC_LINK=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build installer + portable
+        env:
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aura-windows
+          path: |
+            windows_electron/dist/Aura-Setup-*.exe
+            windows_electron/dist/Aura-Portable-*.exe
+
+  release:
+    name: Publish GitHub Release
+    # Single publisher for the tag release (softprops/action-gh-release
+    # README: "Use one publisher per release" - concurrent publishers
+    # race on release creation and can leave assets missing). This job
+    # needs both builds, but ONLY the release step does: the Windows
+    # build/test job above runs independently of Android.
+    needs: [android, windows-electron]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: aura-apk
+          path: release-assets
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aura-windows
+          path: release-assets
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: "Aura-*.apk"
+          files: |
+            release-assets/**/Aura-*.apk
+            release-assets/**/Aura-Setup-*.exe
+            release-assets/**/Aura-Portable-*.exe
           body: |
             ## Aura v9.5.1 — آورا
 
@@ -85,53 +204,3 @@ jobs:
             ### نصب
             - اندروید ۷ به بالا: فایل APK را نصب کن. اگر نسخهٔ قبل را داری اول حذفش کن (APK با keystore موقت CI امضا می‌شود).
             - ویندوز ۱۰ و ۱۱: `Aura-Setup-v9.5.1.exe` نصاب و `Aura-Portable-v9.5.1.exe` نسخهٔ پرتابل تک‌فایل.
-
-  windows-electron:
-    name: Windows EXE (Electron)
-    needs: android
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: windows_electron
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
-      - name: Verify version matches tag
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: pwsh
-        run: |
-          $tag = "${{ github.ref_name }}" -replace '^v', ''
-          $pkg = (Get-Content package.json | ConvertFrom-Json).version
-          if ($tag -ne $pkg) {
-            Write-Error "Version mismatch: tag=v$tag but package.json=$pkg"
-            exit 1
-          }
-          Write-Host "Version OK: v$pkg"
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Run brain tests
-        run: npm test
-
-      - name: Build installer + portable
-        run: npm run dist
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: aura-windows
-          path: |
-            windows_electron/dist/Aura-Setup-*.exe
-            windows_electron/dist/Aura-Portable-*.exe
-
-      - name: Publish to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            windows_electron/dist/Aura-Setup-*.exe
-            windows_electron/dist/Aura-Portable-*.exe

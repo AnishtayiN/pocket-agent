@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup rules for devices below API 31 (API 31+ uses
+  backup_rules.xml via android:dataExtractionRules instead).
+  Finding 13 (P1): with allowBackup="true" and no rules, the user's
+  conversation history (history.json) and long-term memory
+  (agent_memory.json) were uploaded to Google cloud backup,
+  contradicting the "data stays on the device" product story.
+
+  Once an <include> is present, only the included files are backed up,
+  so this is an allowlist: ONLY the non-sensitive settings
+  SharedPreferences (agent name, theme, TTS/thinking toggles, onboarding
+  flag — see Settings.kt; no API keys are stored there) are backed up.
+  Every user-data file in filesDir is excluded explicitly, plus a
+  blanket exclude of the whole filesDir, so a future file can never
+  silently start leaving the device.
+-->
+<full-backup-content>
+    <include domain="sharedpref" path="pocket_agent_settings.xml" />
+    <exclude domain="file" path="history.json" />
+    <exclude domain="file" path="agent_memory.json" />
+    <exclude domain="file" path="attachments" />
+    <exclude domain="file" path="workspace" />
+    <exclude domain="file" path="exports" />
+    <exclude domain="file" path="images" />
+    <exclude domain="file" path="." />
+</full-backup-content>

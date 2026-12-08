@@ -58,6 +58,10 @@
         <svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-4 0-8 2-8 5v2h16v-2c0-3-4-5-8-5z"/></svg>
         <span>نام ایجنت</span>
       </button>
+      <button id="btn-settings" class="glass-btn" title="تنظیمات">
+        <svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l-.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+        <span>تنظیمات</span>
+      </button>
       <button id="btn-about" class="glass-btn" title="دربارهٔ آورا">
         <svg viewBox="0 0 24 24" width="17" height="17"><path fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1 5h2v2h-2V7zm0 4h2v6h-2v-6z"/></svg>
         <span>درباره</span>
@@ -93,7 +97,7 @@
     </div>
     <div class="status-bar">
       <span id="status-left">آماده</span>
-      <span id="status-right">آورا v9.5.0 — داده‌ها در %APPDATA%\Aura</span>
+      <span id="status-right">آورا … — داده‌ها در %APPDATA%\Aura</span>
     </div>
   </div>
 </div>
@@ -118,7 +122,7 @@
 <div id="toast" class="toast glass level-2 hidden"></div>
 <div id="mascot-say" class="mascot-say glass level-2 hidden"></div>
 
-<script src="../node_modules/marked/lib/marked.umd.js"></script>
+<script src="./vendor/marked.umd.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

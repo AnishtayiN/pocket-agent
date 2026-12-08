@@ -42,7 +42,13 @@ sealed interface StreamEvent {
  *  - REASONING mode on the primary provider ("reasoning": true).
  *  - An automatic fallback provider if the primary fails before answering.
  *  - Request pacing (~1/second on the primary, its per-IP limit). */
-class AiClient {
+class AiClient(userApiKey: String = "") {
+
+    /** The user's own key for the primary provider (Pollinations).
+     *  Blank = free keyless mode. Mutable so the ViewModel can refresh it
+     *  when the setting changes — the key takes effect on the next
+     *  message, no restart. Never logged. */
+    var userApiKey: String = userApiKey
 
     private data class Provider(
         val baseUrl: String,
@@ -54,7 +60,10 @@ class AiClient {
 
     // Primary (Pollinations / gpt-oss) reasons natively — no param needed.
     // Fallback (APIsFreeLLM) needs its explicit reasoning switch.
-    private val primary = Provider(AiConfig.BASE_URL, AiConfig.MODEL, AiConfig.API_KEY, false, 1200L)
+    // The primary resolves the key per chat call, so a key saved in
+    // Settings takes effect without recreating the client (or the app).
+    private val primary
+        get() = Provider(AiConfig.BASE_URL, AiConfig.MODEL, userApiKey.ifBlank { AiConfig.API_KEY }, false, 1200L)
     private val fallback = Provider(AiConfig.FALLBACK_BASE_URL, AiConfig.FALLBACK_MODEL, AiConfig.FALLBACK_API_KEY, true, 1100L)
 
     private val http = OkHttpClient.Builder()
@@ -123,14 +132,7 @@ class AiClient {
                     // reset — move on to the next provider immediately.
                     if (e.dailyCapReached) break
                     if ((e.httpCode == 429 || e.httpCode == 503) && tries < 3) {
-                        // Honor Retry-After when present; otherwise exponential
-                        // backoff (2s, 4s), capped at 5s per the API's guidance.
-                        val wait = if (e.retryAfterSeconds in 1..10) {
-                            e.retryAfterSeconds * 1000
-                        } else {
-                            2000L * (1L shl (tries - 1))
-                        }
-                        delay(wait.coerceAtMost(5000))
+                        delay(retryWaitMs(e, tries))
                         continue
                     }
                     break
@@ -181,6 +183,10 @@ class AiClient {
             }
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
+
+    /** Internal (not private) so unit tests can pin the Authorization
+     *  header on the primary request without a network round-trip. */
+    internal fun buildPrimaryRequest(body: String): Request = buildRequest(primary, body)
 
     private suspend fun plainChat(
         provider: Provider,
@@ -329,10 +335,24 @@ class AiClient {
         )
     }
 
+    /** How long to wait before retrying a failed attempt (ms).
+     *  Honors Retry-After when present (1..10 s); otherwise exponential
+     *  backoff (2s, 4s, …), capped at 5s per the API's guidance.
+     *  Internal (not private) so unit tests can pin the exact delays. */
+    internal fun retryWaitMs(e: AiException, tries: Int): Long {
+        val wait = if (e.retryAfterSeconds in 1..10) {
+            e.retryAfterSeconds * 1000
+        } else {
+            2000L * (1L shl (tries - 1))
+        }
+        return wait.coerceAtMost(5000)
+    }
+
     private fun retryAfterSeconds(resp: okhttp3.Response): Long =
         resp.header("Retry-After")?.trim()?.toLongOrNull() ?: 0L
 
-    private fun serverMessage(text: String): String? = try {
+    /** Internal (not private) so unit tests can pin the error parsing. */
+    internal fun serverMessage(text: String): String? = try {
         val root = JSONObject(text)
         if (root.has("error")) {
             val err = root.get("error")
@@ -348,7 +368,8 @@ class AiClient {
         null
     }
 
-    private fun parseReply(text: String): AiReply {
+    /** Internal (not private) so unit tests can pin the reply parsing. */
+    internal fun parseReply(text: String): AiReply {
         val root = try {
             JSONObject(text)
         } catch (e: Exception) {

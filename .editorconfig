@@ -1,0 +1,23 @@
+# EditorConfig — آورا (Aura)
+# Task 25 (Findings 29+30): one shared style baseline for editors and
+# for ktlint, which reads the [*.{kt,kts}] section below.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+max_line_length = 120
+
+[*.{js,mjs,json,md,yml,yaml}]
+indent_style = space
+indent_size = 2
+
+[*.{kt,kts,py}]
+indent_style = space
+indent_size = 4
+
+[*.{kt,kts}]
+# ktlint rule source: the 120-column cap from Finding 29.
+max_line_length = 120

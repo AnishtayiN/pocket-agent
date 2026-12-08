@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
 """Aura icon generator — pure stdlib (zlib + struct), produces build/icon.ico
-with PNG-compressed 256/48/32/16 frames: the aurora orb mascot."""
+with PNG-compressed 256/48/32/16 frames: the aurora orb mascot.
+
+Manual utility, not part of the build: no build script, workflow, or doc
+invokes it. Run by hand when the icon needs regenerating
+(moved from windows_electron/tools/ to windows_electron/scripts/,
+Task 22 / Finding 33)."""
 import struct, zlib, os
 
 BG = (7, 11, 20, 0)          # transparent around the orb

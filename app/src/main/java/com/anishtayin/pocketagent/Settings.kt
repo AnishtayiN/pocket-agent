@@ -27,6 +27,14 @@ class Settings(context: Context) {
         get() = prefs.getString("agent_name", DEFAULT_AGENT_NAME) ?: DEFAULT_AGENT_NAME
         set(value) = prefs.edit().putString("agent_name", value.trim()).apply()
 
+    /** The user's own API key for the primary provider (Pollinations).
+     *  Blank = free keyless mode. Stored plaintext in SharedPreferences,
+     *  like every other setting; never logged, never shown outside the
+     *  password field in the settings screen. */
+    var userApiKey: String
+        get() = prefs.getString("user_api_key", "") ?: ""
+        set(value) = prefs.edit().putString("user_api_key", value.trim()).apply()
+
     /** "system" | "light" | "dark" */
     var themeMode: String
         get() = prefs.getString("theme_mode", "system") ?: "system"

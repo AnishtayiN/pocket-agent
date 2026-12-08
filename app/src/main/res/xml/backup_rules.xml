@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Data extraction rules (API 31+). Finding 13 (P1): with allowBackup="true"
+  and no rules, the user's conversation history (history.json) and
+  long-term memory (agent_memory.json) were uploaded to Google cloud
+  backup, contradicting the "data stays on the device" product story.
+
+  Cloud backup is an allowlist: ONLY the non-sensitive settings
+  SharedPreferences (agent name, theme, TTS/thinking toggles, onboarding
+  flag — see Settings.kt; no API keys are stored there) are backed up.
+  Every user-data file in filesDir is excluded explicitly, plus a
+  blanket exclude of the whole filesDir, so a future file can never
+  silently start leaving the device. Excludes win over includes if a
+  file ever matches both.
+
+  The same rules are repeated for device-to-device transfer, so moving
+  to a new phone does not leak history/memory either. Devices below
+  API 31 ignore this file and use full_backup_content.xml instead.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="pocket_agent_settings.xml" />
+        <exclude domain="file" path="history.json" />
+        <exclude domain="file" path="agent_memory.json" />
+        <exclude domain="file" path="attachments" />
+        <exclude domain="file" path="workspace" />
+        <exclude domain="file" path="exports" />
+        <exclude domain="file" path="images" />
+        <exclude domain="file" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="pocket_agent_settings.xml" />
+        <exclude domain="file" path="history.json" />
+        <exclude domain="file" path="agent_memory.json" />
+        <exclude domain="file" path="attachments" />
+        <exclude domain="file" path="workspace" />
+        <exclude domain="file" path="exports" />
+        <exclude domain="file" path="images" />
+        <exclude domain="file" path="." />
+    </device-transfer>
+</data-extraction-rules>

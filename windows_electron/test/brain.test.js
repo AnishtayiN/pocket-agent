@@ -13,6 +13,12 @@ const {
   Agent,
   MAX_TOOL_ROUNDS,
 } = require("../src/lib/brain");
+const {
+  MAX_HISTORY_MESSAGES,
+  HISTORY_CHAR_BUDGET,
+  trimHistory,
+  buildMessages,
+} = require("../src/lib/history");
 
 let passed = 0;
 function ok(name, fn) {
@@ -267,6 +273,70 @@ async function main() {
       function () { return agent.run([{ role: "user", content: "سلام" }]); },
       /سرویس هوش مصنوعی پاسخ نداد/
     );
+  });
+
+  /* --- برش تاریخچه: سقف ۶۰ پیام (مثل پایتون) + بودجه کاراکتر (مثل اندروید) --- */
+  function fakeHistory(n, len) {
+    const out = [];
+    for (let i = 0; i < n; i += 1) out.push({ role: i % 2 === 0 ? "user" : "assistant", content: "m" + i + " " + "x".repeat(Math.max(0, (len || 10) - 4)) });
+    return out;
+  }
+  ok("سقف تاریخچه ۶۰ پیام است (مثل پایتون)", function () {
+    assert.strictEqual(MAX_HISTORY_MESSAGES, 60);
+  });
+  ok("بودجه کاراکتر تاریخچه ۴۲۰۰۰ است (مثل اندروید)", function () {
+    assert.strictEqual(HISTORY_CHAR_BUDGET, 42000);
+  });
+  ok("trimHistory فقط ۶۰ پیام آخر را نگه می‌دارد", function () {
+    const kept = trimHistory(fakeHistory(100, 10));
+    assert.strictEqual(kept.length, 60);
+    assert.ok(kept[0].content.indexOf("m40") === 0);
+    assert.ok(kept[59].content.indexOf("m99") === 0);
+  });
+  ok("trimHistory تاریخچه کوتاه را دست نمی‌زند و ورودی را تغییر نمی‌دهد", function () {
+    const h = fakeHistory(3, 10);
+    const kept = trimHistory(h);
+    assert.strictEqual(kept.length, 3);
+    assert.strictEqual(h.length, 3);
+    assert.notStrictEqual(kept, h);
+  });
+  ok("buildMessages پرامپت سیستم را همیشه اول نگه می‌دارد", function () {
+    const msgs = buildMessages("سیستم", fakeHistory(100, 1000));
+    assert.strictEqual(msgs[0].role, "system");
+    assert.strictEqual(msgs[0].content, "سیستم");
+  });
+  ok("buildMessages قدیمی‌ها را اول حذف می‌کند تا در بودجه ۴۲۰۰۰ بگنجد", function () {
+    const msgs = buildMessages("سیستم", fakeHistory(100, 1000));
+    const histChars = msgs.slice(1).reduce(function (s, m) { return s + m.content.length; }, 0);
+    assert.ok(histChars <= HISTORY_CHAR_BUDGET, "chars=" + histChars);
+    assert.ok(msgs.length <= 61, "msgs=" + msgs.length);
+    // جدیدترین پیام حتماً هست، قدیمی‌ترین‌ها حذف شده‌اند
+    assert.ok(msgs[msgs.length - 1].content.indexOf("m99") === 0);
+    assert.ok(msgs.slice(1).every(function (m) { return m.content.indexOf("m0 ") !== 0; }));
+  });
+  ok("buildMessages یک پیام تکیِ بزرگ‌تر از بودجه را هم نگه می‌دارد (مثل اندروید)", function () {
+    const msgs = buildMessages("سیستم", [{ role: "user", content: "y".repeat(50000) }]);
+    assert.strictEqual(msgs.length, 2);
+    assert.strictEqual(msgs[1].content.length, 50000);
+  });
+  ok("buildMessages بیش از ۶۰ پیام تاریخچه نمی‌فرستد", function () {
+    const msgs = buildMessages("سیستم", fakeHistory(100, 10));
+    assert.strictEqual(msgs.length, 61);
+  });
+
+  await okAsync("Agent.run در زمان ارسال تاریخچه را می‌بُرد (سقف ۶۰ + بودجه)", async function () {
+    let sent = null;
+    const fetchImpl = function (url, opts) {
+      sent = JSON.parse(opts.body).messages;
+      return Promise.resolve(sseFinal());
+    };
+    const agent = new Agent({ agent_name: "آورا" }, [], { fetchImpl: fetchImpl });
+    await agent.run(fakeHistory(100, 1000));
+    assert.ok(sent, "no request captured");
+    assert.strictEqual(sent[0].role, "system");
+    assert.ok(sent.length <= 61, "sent=" + sent.length);
+    const histChars = sent.slice(1).reduce(function (s, m) { return s + (m.content || "").length; }, 0);
+    assert.ok(histChars <= HISTORY_CHAR_BUDGET, "chars=" + histChars);
   });
 
   console.log("\nنتیجه: " + passed + " تست سبز");

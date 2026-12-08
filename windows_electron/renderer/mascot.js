@@ -41,7 +41,7 @@ function createMascot(canvas, options) {
       alpha: true,
       antialias: true,
     });
-  } catch (e) {
+  } catch (_e) {
     // بدون WebGL: هیچ — لایهٔ UI مستقل کار می‌کند
     return { setState: function () {}, tick: function () {}, dispose: function () {} };
   }
@@ -206,15 +206,17 @@ function createMascot(canvas, options) {
 
   /* --- تعامل: نگاه دنبال نشانگر + ضربه --- */
   const el = opts.pointerHost || canvas;
-  el.addEventListener("pointermove", function (ev) {
+  function onPointerMove(ev) {
     const r = canvas.getBoundingClientRect();
     state.pointer.x = ((ev.clientX - r.left) / r.width - 0.5) * 2;
     state.pointer.y = ((ev.clientY - r.top) / r.height - 0.5) * 2;
-  });
-  canvas.addEventListener("pointerdown", function () {
+  }
+  function onPointerDown() {
     state.clickBounce = 1;
     if (opts.onPoke) opts.onPoke(MASCOT_REACTIONS[Math.floor(Math.random() * MASCOT_REACTIONS.length)]);
-  });
+  }
+  el.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerdown", onPointerDown);
 
   function setState(mode, data) {
     if (mode === "listening") state.amplitude = (data && data.level) || state.amplitude;
@@ -231,11 +233,15 @@ function createMascot(canvas, options) {
   const clock = { t: 0 };
   let rafId = 0;
   let lastFrame = 0;
+  let disposed = false;
 
   function tick(now) {
-    rafId = requestAnimationFrame(tick);
-    if (!state.visible) return;
-    if (now - lastFrame < (state.reduced ? 50 : 16)) return; // ۶۰fps یا ۲۰fps کم‌مصرف
+    rafId = 0;
+    if (!state.visible || disposed) return; // نامرئی/disposeشده: حلقه زمان‌بندی تازه نمی‌گیرد (Finding 26)
+    if (now - lastFrame < (state.reduced ? 50 : 16)) { // ۶۰fps یا ۲۰fps کم‌مصرف
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
     lastFrame = now;
     clock.t += state.reduced ? 0.03 : 0.016;
     const t = clock.t;
@@ -305,7 +311,7 @@ function createMascot(canvas, options) {
 
     /* ذرات مداری */
     const pSpeed = ringSpeed * 0.9;
-    particles.forEach(function (p, i) {
+    particles.forEach(function (p) {
       p.userData.angle += pSpeed * 0.02;
       const a = p.userData.angle;
       const r = 2.15;
@@ -336,16 +342,52 @@ function createMascot(canvas, options) {
     shadow.material.opacity = 0.9 - bounceY * 0.6;
 
     renderer.render(scene, camera);
+    rafId = requestAnimationFrame(tick);
   }
   rafId = requestAnimationFrame(tick);
 
   function setVisible(v) {
     state.visible = v;
-    if (v) { lastFrame = 0; }
+    if (v) {
+      lastFrame = 0;
+      if (!rafId && !disposed) rafId = requestAnimationFrame(tick);
+    } else if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
   }
   function dispose() {
-    cancelAnimationFrame(rafId);
+    if (disposed) return;
+    disposed = true;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    window.removeEventListener("resize", resize);
+    if (el) el.removeEventListener("pointermove", onPointerMove);
+    canvas.removeEventListener("pointerdown", onPointerDown);
+    /* آزادسازی صریح منابع GPU صحنه (Finding 27): renderer.dispose در three
+       0.187.0 کش‌های داخلی (هندسه/تکستچر/برنامه) را خالی می‌کند، اما اسلات
+       کانتکست WebGL را رها نمی‌کند — forceContextLoss همان کاری است که سقف
+       کانتکست در ویندوزهای ضعیف را آزاد می‌کند. dispose صریح هندسه/متریال
+       (با dedupe برای منابع مشترک مثل eyeGeo و eyeMat) و تکستچر map همان
+       الگوی مستند three است؛ dispose دوباره در three امن است (شنوندهٔ
+       dispose در اولین destroy برداشته می‌شود)، اما پرچم disposed این‌جا
+       تکرار را از ابتدا بی‌اثر می‌کند. */
+    const seenGeometries = new Set();
+    const seenMaterials = new Set();
+    scene.traverse(function (obj) {
+      if (obj.geometry && !seenGeometries.has(obj.geometry)) {
+        seenGeometries.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      const mats = obj.material ? (Array.isArray(obj.material) ? obj.material : [obj.material]) : [];
+      mats.forEach(function (m) {
+        if (seenMaterials.has(m)) return;
+        seenMaterials.add(m);
+        if (m.map) m.map.dispose();
+        m.dispose();
+      });
+    });
     renderer.dispose();
+    renderer.forceContextLoss();
   }
 
   return {

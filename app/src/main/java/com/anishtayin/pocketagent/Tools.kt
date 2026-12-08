@@ -108,7 +108,7 @@ class ToolExecutor(
                 "get_network_info" -> ToolOutcome(networkInfo())
                 "clipboard_read" -> clipboardRead()
                 "clipboard_write" -> clipboardWrite(args.getString("text"))
-                "update_plan" -> ToolOutcome(updatePlan(args.getString("plan")))
+                "update_plan" -> ToolOutcome(acknowledgePlan(args.getString("plan")))
                 "create_qr" -> createQr(args.getString("text"))
                 "get_exchange_rate" -> getExchangeRate(
                     args.optDouble("amount", 1.0),
@@ -364,24 +364,6 @@ class ToolExecutor(
         } catch (e: Exception) {
             null
         }
-    }
-
-    /** Minimal HTML → text: drops script/style/comments, keeps line breaks. */
-    private fun htmlToText(html: String): String {
-        var t = html
-            .replace(Regex("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>"), " ")
-            .replace(Regex("(?s)<!--.*?-->"), " ")
-            .replace(Regex("(?i)<br\\s*/?>"), "\n")
-            .replace(Regex("(?i)</(p|div|li|tr|h[1-6]|section|article)>"), "\n")
-        t = t.replace(Regex("<[^>]+>"), " ")
-        val entities = mapOf(
-            "&nbsp;" to " ", "&amp;" to "&", "&lt;" to "<", "&gt;" to ">",
-            "&quot;" to "\"", "&#39;" to "'", "&apos;" to "'"
-        )
-        entities.forEach { (k, v) -> t = t.replace(k, v) }
-        t = t.replace(Regex("[ \\t]+"), " ")
-        t = t.replace(Regex("\n{3,}"), "\n\n")
-        return t.trim()
     }
 
     /** Deep research in ONE call: search wide, then actually read the top
@@ -696,16 +678,6 @@ class ToolExecutor(
         } catch (e: Exception) {
             ToolOutcome("کپی در کلیپ‌بورد ممکن نشد")
         }
-    }
-
-    // ---------- planning ----------
-
-    /** The plan itself is rendered by the ViewModel as a live checklist card;
-     *  here we only validate and acknowledge it. */
-    private fun updatePlan(plan: String): String {
-        val steps = plan.lines().map { it.trim() }.filter { it.isNotBlank() }
-        if (steps.isEmpty()) return "پلن خالی است"
-        return "پلن ${steps.size} مرحله‌ای به کاربر نشان داده شد. بعد از هر مرحله، وضعیت را با update_plan به‌روز کن."
     }
 
     // ---------- QR (goqr.me, keyless) ----------
@@ -1062,4 +1034,33 @@ class ToolExecutor(
             }
         }
     }
+}
+
+/** Minimal HTML → text: drops script/style/comments, keeps line breaks.
+ *  Top-level + internal (not a private method) so unit tests can pin the
+ *  web-fetch fallback's text extraction without an Android Context. */
+internal fun htmlToText(html: String): String {
+    var t = html
+        .replace(Regex("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>"), " ")
+        .replace(Regex("(?s)<!--.*?-->"), " ")
+        .replace(Regex("(?i)<br\\s*/?>"), "\n")
+        .replace(Regex("(?i)</(p|div|li|tr|h[1-6]|section|article)>"), "\n")
+    t = t.replace(Regex("<[^>]+>"), " ")
+    val entities = mapOf(
+        "&nbsp;" to " ", "&amp;" to "&", "&lt;" to "<", "&gt;" to ">",
+        "&quot;" to "\"", "&#39;" to "'", "&apos;" to "'"
+    )
+    entities.forEach { (k, v) -> t = t.replace(k, v) }
+    t = t.replace(Regex("[ \\t]+"), " ")
+    t = t.replace(Regex("\n{3,}"), "\n\n")
+    return t.trim()
+}
+
+/** The plan itself is rendered by the ViewModel as a live checklist card;
+ *  here we only validate and acknowledge it. Top-level + internal (not a
+ *  private method) so unit tests can pin the validation without a Context. */
+internal fun acknowledgePlan(plan: String): String {
+    val steps = plan.lines().map { it.trim() }.filter { it.isNotBlank() }
+    if (steps.isEmpty()) return "پلن خالی است"
+    return "پلن ${steps.size} مرحله‌ای به کاربر نشان داده شد. بعد از هر مرحله، وضعیت را با update_plan به‌روز کن."
 }

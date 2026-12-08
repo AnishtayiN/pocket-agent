@@ -5,17 +5,18 @@
  */
 import { createMascot } from "./mascot.js";
 import { createSafeMarkdownRenderer } from "./safe-markdown.mjs";
-import * as THREE from "../node_modules/three/build/three.module.js";
+import * as THREE from "./vendor/three.module.js";
 
 window.__APP_RAN = true;
 const $ = function (id) { return document.getElementById(id); };
 
 const state = {
-  version: "9.5.0",
+  version: "", // فقط از IPC (bootstrap) می‌آید؛ هیچ عدد نسخه‌ای اینجا هاردکد نمی‌شود (Finding 23)
   agentName: "آورا",
   busy: false,
   focused: true,
   autoSpeak: false,
+  apiKey: "", // کلید API خود کاربر (Finding 39)؛ خالی = حالت رایگان بدون کلید
   streaming: false,
   streamBuf: "",
   streamReason: "",
@@ -28,21 +29,16 @@ const state = {
   sleepTimer: null,
 };
 
-const TOOL_LABELS = {
-  web_search: "جستجوی وب",
-  web_fetch: "خواندن صفحه",
-  generate_image: "ساخت تصویر",
-  run_python: "اجرای کد پایتون",
-  write_file: "ذخیره فایل",
-  read_file: "خواندن فایل",
-  get_weather: "آب‌وهوا",
-  get_exchange_rate: "نرخ ارز",
-  wikipedia_summary: "ویکی‌پدیا",
-  remember: "ذخیره در حافظه",
-  get_time: "ساعت",
-};
+/* برچسب‌های ابزار — از bootstrap می‌آیند (strings/fa.json از مسیر main)؛
+   پیش از رسیدن bootstrap خالی است و addToolRow به نام ابزار برمی‌گردد. */
+let TOOL_LABELS = {};
 
 const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+
+/* پیام پاسخ خالی (Finding 17): وقتی مدل متن خالی برگرداند و هیچ ابزاری هم
+   اجرا نشده، به‌جای سکوت کامل این حباب خطا نشان داده می‌شود. بدون تلاش مجدد
+   خودکار — اگر سرویس مداوم خالی برگرداند، تلاش مجدد حلقه می‌شود. */
+const EMPTY_ANSWER_MSG = "خطا: پاسخ خالی از سرویس رسید؛ دوباره تلاش کنید";
 
 /* ------------------------------------------------------------ ماسکات‌ها */
 const mascots = {
@@ -71,13 +67,24 @@ const mascotObserver = new IntersectionObserver(function (entries) {
   const el = $(id);
   if (el) mascotObserver.observe(el);
 });
-document.querySelectorAll("[data-mascot]");
 
 function setMascot(mode, data) {
   Object.keys(mascots).forEach(function (k) {
     if (mascots[k]) mascots[k].setState(mode, data);
   });
 }
+
+/* dispose نهایی ماسکات‌ها — Finding 27: کانتکست WebGL (مخصوصاً hero که در
+   کل جلسه زنده می‌ماند) هنگام بستن پنجره آزاد می‌شود؛ نه با مخفی‌شدن welcome
+   (showWelcome(false) عمداً dispose نمی‌کند — hero برای چت بعدی بازیافت می‌شود). */
+window.addEventListener("beforeunload", function () {
+  Object.keys(mascots).forEach(function (k) {
+    if (mascots[k]) {
+      mascots[k].dispose();
+      mascots[k] = null;
+    }
+  });
+});
 
 /* خواب ماسکات هنگام بی‌فوکوسی طولانی — مثل اندروید (۴۵ ثانیه) */
 function scheduleSleep() {
@@ -92,6 +99,10 @@ function wakeMascot() {
   if (state.sleepTimer) { clearTimeout(state.sleepTimer); state.sleepTimer = null; }
   if (!state.busy) setMascot("idle");
 }
+
+/* کنترل حلقهٔ ذرات — Finding 26: توقف کامل هنگام بی‌فوکوسی، نه فقط عدم رسم.
+   initParticles این دو تابع را پر می‌کند؛ رویداد focus-change آن‌ها را صدا می‌زند. */
+const particleLoop = { start: function () {}, stop: function () {} };
 
 /* ------------------------------------------------------------ اتمسفر: ذرات */
 function initParticles() {
@@ -117,10 +128,14 @@ function initParticles() {
   resize();
   window.addEventListener("resize", resize);
   let last = 0;
+  let particleRaf = 0;
   function frame(now) {
-    requestAnimationFrame(frame);
-    if (!state.focused) return;              // بی‌فوکوس: توقف کامل
-    if (now - last < 34) return;             // ~۳۰fps کافی است
+    particleRaf = 0;
+    if (!state.focused) return;              // بی‌فوکوس: حلقه زمان‌بندی تازه نمی‌گیرد
+    if (now - last < 34) {                   // ~۳۰fps کافی است
+      particleRaf = requestAnimationFrame(frame);
+      return;
+    }
     last = now;
     ctx.clearRect(0, 0, W, H);
     for (const s of stars) {
@@ -133,8 +148,17 @@ function initParticles() {
       ctx.fillStyle = "rgba(190, 215, 255, " + alpha.toFixed(3) + ")";
       ctx.fill();
     }
+    particleRaf = requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+  function startParticles() {
+    if (!particleRaf && state.focused) particleRaf = requestAnimationFrame(frame);
+  }
+  function stopParticles() {
+    if (particleRaf) { cancelAnimationFrame(particleRaf); particleRaf = 0; }
+  }
+  particleLoop.start = startParticles;
+  particleLoop.stop = stopParticles;
+  startParticles();
 }
 
 /* ------------------------------------------------------------ خوش‌آمد */
@@ -150,7 +174,7 @@ function showWelcome(show) {
   if (show) {
     w.classList.remove("hidden");
     $("greeting").textContent = greetingText();
-    $("greeting-sub").textContent = "من " + state.agentName + " هستم، دستیار هوشمند تو. هر چیزی لازم داری — تحقیق وب، کد پایتون، عکس، آب‌وهوا و صدها کار دیگر — فقط بگو.";
+    $("greeting-sub").textContent = "من " + state.agentName + " هستم، دستیار هوشمند تو. هر چیزی لازم داری — تحقیق وب، کد پایتون، عکس، آب‌وهوا و چند کار دیگر — فقط بگو.";
     if (!mascots.hero) {
       mascots.hero = createMascot($("mascot-hero"), { THREE: THREE, pointerHost: $("welcome"), onPoke: mascotPoke });
       $("mascot-hero").dataset.mascot = "hero";
@@ -342,16 +366,65 @@ function startStreaming() {
   state.streamMsg = { row: row, bub: bub, body: body, caret: caret };
 }
 
-function appendDelta(delta) {
-  if (!state.streamMsg) startStreaming();
-  state.streamBuf += delta;
+/* ------------------------------------------------------------ تروتل رندر استریم (Finding 19):
+   هر دلتا نباید کل مارک‌داون را از نو پارس کند؛ رندر حداکثر یک بار در
+   هر فریم انیمیشن انجام می‌شود و دلتاهای بین دو رندر در یک رندر ادغام
+   می‌شوند. اگر rAF (مثلاً در پنجرهٔ بی‌فوکوس) شلیک نشد، تایمر ۵۰ms
+   جایگزین رندر را انجام می‌دهد؛ هر کدام زودتر برسد دیگری را لغو می‌کند.
+   renderMarkdown دست‌نخورده می‌ماند و finishStreaming همیشه رندر
+   پایانی کامل را انجام می‌دهد. */
+let streamRenderRaf = null;
+let streamRenderFallback = null;
+
+function flushStreamRender() {
+  if (streamRenderRaf !== null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(streamRenderRaf);
+    streamRenderRaf = null;
+  }
+  if (streamRenderFallback !== null) {
+    clearTimeout(streamRenderFallback);
+    streamRenderFallback = null;
+  }
   const sm = state.streamMsg;
+  if (!sm) return;
   const nodes = renderMarkdown(state.streamBuf);
   sm.body.replaceChildren(...Array.from(nodes.childNodes), sm.caret);
   scrollBottom();
 }
 
+function scheduleStreamRender() {
+  if (streamRenderRaf !== null || streamRenderFallback !== null) return; // یک رندر در صف است؛ دلتاهای بعدی با همان رندر می‌آیند
+  if (typeof requestAnimationFrame === "function") {
+    streamRenderRaf = requestAnimationFrame(function () {
+      streamRenderRaf = null;
+      flushStreamRender();
+    });
+  }
+  streamRenderFallback = setTimeout(function () {
+    streamRenderFallback = null;
+    flushStreamRender();
+  }, 50);
+}
+
+function cancelStreamRender() {
+  if (streamRenderRaf !== null) {
+    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(streamRenderRaf);
+    streamRenderRaf = null;
+  }
+  if (streamRenderFallback !== null) {
+    clearTimeout(streamRenderFallback);
+    streamRenderFallback = null;
+  }
+}
+
+function appendDelta(delta) {
+  if (!state.streamMsg) startStreaming();
+  state.streamBuf += delta;
+  scheduleStreamRender();
+}
+
 function finishStreaming(answer, reasoning, stopped, seconds) {
+  cancelStreamRender();
   const sm = state.streamMsg;
   state.streamMsg = null;
   state.streaming = false;
@@ -453,6 +526,12 @@ window.aura.onEvent(function (kind, payload) {
       break;
     case "tool":
       state.toolCount += 1;
+      /* اگر ابزار قبلی هنوز تمام نشده (tool_done نیامده)، ردیفش را تمام کن تا
+         اسپینرش برای همیشه نچرخد؛ activeTool تک‌مقداری است وگرنه ردیف قبلی گم می‌شود. */
+      if (state.activeTool) {
+        finishToolRow(state.activeTool.row, state.activeTool.name);
+        state.activeTool = null;
+      }
       state.activeTool = { name: payload, row: addToolRow(payload) };
       setMascot("thinking");
       break;
@@ -463,38 +542,68 @@ window.aura.onEvent(function (kind, payload) {
         setMascot("success");
       }
       break;
-    case "done":
-      if (state.streamMsg) finishStreaming(payload.answer, payload.reasoning, payload.stopped, payload.seconds);
-      else if (payload && payload.answer) addAgentBubble(payload.answer);
-      setMascot(payload && payload.stopped ? "idle" : "success");
-      setBusy(false);
-      if (state.autoSpeak && payload && payload.answer) speakText(payload.answer);
+    case "python-confirm":
+      if (payload && payload.requestId) {
+        confirmPythonRun(payload.code || "").then(function (decision) {
+          window.aura.pythonConfirmReply({ requestId: payload.requestId, allowed: decision.allowed, always: decision.always });
+        });
+      }
       break;
-    case "error":
+    case "done":
+      /* پایان دور: اگر tool_done هرگز نیامد، اسپینر فعال را همین‌جا تمام کن. */
       if (state.activeTool) {
         finishToolRow(state.activeTool.row, state.activeTool.name);
         state.activeTool = null;
       }
       if (state.streamMsg) {
-        const sm = state.streamMsg;
-        state.streamMsg = null;
-        state.streaming = false;
-        sm.caret.remove();
-        if (state.streamBuf.trim()) {
-          sm.span.replaceChildren(renderMarkdown(state.streamBuf));
-          sm.bub.classList.add("error");
-        } else {
+        /* اگر هیچ متنی استریم نشده و پاسخ نهایی هم خالی است و ابزاری هم اجرا
+           نشده، finishStreaming یک حباب خالی با فوتر می‌سازد — عملاً سکوت.
+           به‌جایش ردیف خالی استریم را برمی‌داریم و یک حباب خطا نشان می‌دهیم. */
+        const shown = (payload && payload.answer && payload.answer.trim()) || state.streamBuf.trim();
+        if (!shown && !state.toolCount) {
+          const sm = state.streamMsg;
+          state.streamMsg = null;
+          state.streaming = false;
           sm.row.remove();
+          addAgentBubble(EMPTY_ANSWER_MSG, { error: true });
+        } else {
+          finishStreaming(payload.answer, payload.reasoning, payload.stopped, payload.seconds);
         }
-      }
-      addAgentBubble("خطا: " + payload, { error: true });
-      setMascot("error");
+      } else if (payload && payload.answer && payload.answer.trim()) addAgentBubble(payload.answer);
+      else if (payload && !state.toolCount) addAgentBubble(EMPTY_ANSWER_MSG, { error: true });
+      setMascot(payload && payload.stopped ? "idle" : "success");
       setBusy(false);
+      if (state.autoSpeak && payload && payload.answer) speakText(payload.answer);
+      break;
+    case "error":
+      try {
+        if (state.activeTool) {
+          finishToolRow(state.activeTool.row, state.activeTool.name);
+          state.activeTool = null;
+        }
+        if (state.streamMsg) {
+          cancelStreamRender(); // رندر معلق استریم نباید بعد از خطا کرسر حذف‌شده را برگرداند
+          const sm = state.streamMsg;
+          state.streamMsg = null;
+          state.streaming = false;
+          sm.caret.remove();
+          if (state.streamBuf.trim()) {
+            sm.body.replaceChildren(renderMarkdown(state.streamBuf));
+            sm.bub.classList.add("error");
+          } else {
+            sm.row.remove();
+          }
+        }
+        addAgentBubble("خطا: " + payload, { error: true });
+        setMascot("error");
+      } finally {
+        setBusy(false);
+      }
       break;
     case "focus-change":
       state.focused = payload;
       document.body.classList.toggle("unfocused", !payload);
-      if (payload) wakeMascot(); else scheduleSleep();
+      if (payload) { wakeMascot(); particleLoop.start(); } else { scheduleSleep(); particleLoop.stop(); }
       break;
     case "status":
       setStatusText(payload);
@@ -566,6 +675,7 @@ $("btn-export").addEventListener("click", async function () {
 });
 $("btn-memory").addEventListener("click", openMemoryDialog);
 $("btn-name").addEventListener("click", openRenameDialog);
+$("btn-settings").addEventListener("click", openSettingsDialog);
 $("btn-about").addEventListener("click", openAboutDialog);
 
 /* ------------------------------------------------------------ دیالوگ شیشه‌ای */
@@ -586,7 +696,17 @@ function openDialog(title, buildBody) {
     actions.appendChild(btnOk);
     actions.appendChild(btnClose);
     buildBody(body, btnOk);
-    btnClose.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve(false); });
+    let settled = false;
+    function closeDialog(value) {
+      if (settled) return;
+      settled = true;
+      backdrop.classList.add("hidden");
+      resolve(value);
+    }
+    // شنوندهٔ btnOk بعد از buildBody ثبت می‌شود تا کالبک ذخیرهٔ فراخوان
+    // (مثل memorySave / agentRename) پیش از حل شدن Promise اجرا شده باشد.
+    btnOk.addEventListener("click", function () { closeDialog(true); });
+    btnClose.addEventListener("click", function () { closeDialog(false); });
     backdrop.classList.remove("hidden");
   });
 }
@@ -612,6 +732,43 @@ function confirmDialog(title, message) {
     actions.appendChild(btnNo);
     btnYes.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve(true); });
     btnNo.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve(false); });
+    backdrop.classList.remove("hidden");
+  });
+}
+
+function confirmPythonRun(code) {
+  return new Promise(function (resolve) {
+    const backdrop = $("dialog-backdrop");
+    $("dialog-title").textContent = "اجرای کد پایتون؟";
+    const body = $("dialog-body");
+    body.innerHTML = "";
+    const warn = document.createElement("div");
+    warn.className = "hint";
+    warn.textContent = "ایجنت می‌خواهد این کد را روی همین کامپیوتر اجرا کند. پیش از اجازه، کد را بخوان — کد می‌تواند فایل بخواند، بنویسد یا حذف کند.";
+    body.appendChild(warn);
+    const pre = document.createElement("pre");
+    pre.className = "py-confirm-code";
+    pre.textContent = code;
+    body.appendChild(pre);
+    const label = document.createElement("label");
+    label.className = "py-confirm-always";
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    label.appendChild(box);
+    label.appendChild(document.createTextNode("همیشه برای این نشست اجازه بده"));
+    body.appendChild(label);
+    const actions = $("dialog-actions");
+    actions.innerHTML = "";
+    const btnYes = document.createElement("button");
+    btnYes.className = "glass-btn primary";
+    btnYes.textContent = "اجرا کن";
+    const btnNo = document.createElement("button");
+    btnNo.className = "glass-btn";
+    btnNo.textContent = "لغو";
+    actions.appendChild(btnYes);
+    actions.appendChild(btnNo);
+    btnYes.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve({ allowed: true, always: box.checked }); });
+    btnNo.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve({ allowed: false, always: false }); });
     backdrop.classList.remove("hidden");
   });
 }
@@ -658,7 +815,10 @@ async function openMemoryDialog() {
     btnOk.addEventListener("click", async function () {
       const res = await window.aura.memorySave(items);
       $("dialog-backdrop").classList.add("hidden");
-      toast("حافظه ذخیره شد (" + res.count + " مورد)");
+      let msg = "حافظه ذخیره شد (" + res.count + " مورد)";
+      if (res.truncated) msg += " — " + res.truncated + " مورد بلند کوتاه شد";
+      if (res.evicted) msg += " — " + res.evicted + " مورد قدیمی حذف شد";
+      toast(msg);
     });
   });
 }
@@ -681,23 +841,86 @@ async function openRenameDialog() {
   });
 }
 
+/* ------------------------------------------------------------ تنظیمات */
+function openSettingsDialog() {
+  openDialog("تنظیمات", function (body, btnOk) {
+    btnOk.textContent = "بستن";
+    const label = document.createElement("label");
+    label.className = "py-confirm-always"; // استایل آمادهٔ برچسب+چک‌باکس در دیالوگ
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.id = "auto-speak-toggle";
+    box.checked = state.autoSpeak;
+    /* عین اندروید (SettingsScreen): تغییر سوییچ همان‌جا در settings.json
+       ذخیره می‌شود؛ state هم همان‌جا به‌روز می‌شود تا هندلر done بخواند. */
+    box.addEventListener("change", async function () {
+      state.autoSpeak = box.checked;
+      await window.aura.setAutoSpeak(box.checked);
+    });
+    label.appendChild(box);
+    const span = document.createElement("span");
+    span.textContent = "خواندن خودکار جواب‌ها";
+    label.appendChild(span);
+    body.appendChild(label);
+    const hint = document.createElement("div");
+    hint.className = "hint";
+    hint.textContent = "هر پاسخ نهایی با صدا خوانده می‌شود";
+    body.appendChild(hint);
+    /* کلید API خود کاربر (Finding 39): فیلد رمز؛ با تغییر، همان‌جا در
+       settings.json ذخیره می‌شود (عین چک‌باکس autoSpeak) و از پیام بعدی
+       روی درخواست‌های سرویس اصلی فرستاده می‌شود — بدون راه‌اندازی دوباره.
+       کلید هیچ‌جای دیگری در UI نشان داده نمی‌شود. */
+    const keyLabel = document.createElement("div");
+    keyLabel.textContent = "کلید API خودت";
+    body.appendChild(keyLabel);
+    const keyInput = document.createElement("input");
+    keyInput.type = "password";
+    keyInput.id = "api-key-input";
+    keyInput.value = state.apiKey;
+    keyInput.placeholder = "خالی = حالت رایگان بدون کلید";
+    keyInput.addEventListener("change", async function () {
+      state.apiKey = keyInput.value.trim();
+      await window.aura.setApiKey(keyInput.value);
+    });
+    body.appendChild(keyInput);
+    const keyHint = document.createElement("div");
+    keyHint.className = "hint";
+    keyHint.textContent = "خالی = حالت رایگان بدون کلید؛ کلید فقط روی همین کامپیوتر ذخیره می‌شود";
+    body.appendChild(keyHint);
+  });
+}
+
 function openAboutDialog() {
   openDialog("درباره آورا", function (body, btnOk) {
     body.classList.add("about-body");
     btnOk.textContent = "بستن";
     const wrap = document.createElement("div");
-    wrap.innerHTML =
-      '<div class="about-name">آورا — Aura v' + state.version + "</div>" +
-      '<div class="about-sub">دستیار هوشمند شخصی تو روی ویندوز</div>' +
-      '<div class="about-list">' +
-      "قابلیت‌ها:<br>" +
-      "• تحقیق زنده در وب با ذکر منابع و خواندن کامل صفحات<br>" +
-      "• اجرای واقعی پایتون روی همین کامپیوتر + نوشتن و خواندن فایل<br>" +
-      "• ساخت تصویر با هوش مصنوعی (باز شدن خودکار)<br>" +
-      "• آب‌وهوای زنده، نرخ ارز، خلاصه ویکی‌پدیا<br>" +
-      "• حافظه بلندمدت، پاسخ استریم زنده، حالت توقف<br><br>" +
-      "مغز: سرویس رایگان بدون کلید با پشتیبان خودکار.<br>" +
-      "داده‌ها در %APPDATA%\\Aura نگهداری می‌شوند.</div>";
+    const name = document.createElement("div");
+    name.className = "about-name";
+    name.textContent = "آورا — Aura v" + state.version;
+    wrap.appendChild(name);
+    const sub = document.createElement("div");
+    sub.className = "about-sub";
+    sub.textContent = "دستیار هوشمند شخصی تو روی ویندوز";
+    wrap.appendChild(sub);
+    const list = document.createElement("div");
+    list.className = "about-list";
+    const lines = [
+      "قابلیت‌ها:",
+      "• تحقیق زنده در وب با ذکر منابع و خواندن کامل صفحات",
+      "• اجرای واقعی پایتون روی همین کامپیوتر + نوشتن و خواندن فایل",
+      "• ساخت تصویر با هوش مصنوعی (باز شدن خودکار)",
+      "• آب‌وهوای زنده، نرخ ارز، خلاصه ویکی‌پدیا",
+      "• حافظه بلندمدت، پاسخ استریم زنده، حالت توقف",
+      "",
+      "مغز: سرویس رایگان بدون کلید با پشتیبان خودکار.",
+      "داده‌ها در %APPDATA%\\Aura نگهداری می‌شوند.",
+    ];
+    lines.forEach(function (line, i) {
+      if (i > 0) list.appendChild(document.createElement("br"));
+      if (line) list.appendChild(document.createTextNode(line));
+    });
+    wrap.appendChild(list);
     body.appendChild(wrap);
     btnOk.addEventListener("click", function () {
       $("dialog-backdrop").classList.add("hidden");
@@ -761,6 +984,9 @@ async function boot() {
   const data = await window.aura.bootstrap();
   state.version = data.version;
   state.agentName = data.agentName;
+  state.autoSpeak = data.autoSpeak === true;
+  state.apiKey = data.apiKey || "";
+  TOOL_LABELS = data.toolLabels || {};
   $("agent-title").textContent = state.agentName;
   $("status-right").textContent = "آورا v" + data.version + " — داده‌ها در %APPDATA%\\Aura";
   buildChips(data.suggestions);
@@ -770,6 +996,7 @@ async function boot() {
     showWelcome(false);
     for (const msg of data.history) {
       if (msg.role === "user") addUserMessage(msg.content);
+      else if (msg.error) addAgentBubble(msg.content || "", { error: true });
       else addAgentBubble(msg.content || "");
     }
   } else {
