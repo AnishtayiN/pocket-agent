@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("aura", {
   memorySave: function (facts) { return ipcRenderer.invoke("memory-save", facts); },
   agentRename: function (name) { return ipcRenderer.invoke("agent-rename", name); },
   setAutoSpeak: function (value) { return ipcRenderer.invoke("auto-speak", value); },
+  setApiKey: function (value) { return ipcRenderer.invoke("set-api-key", value); },
   exportChat: function () { return ipcRenderer.invoke("export-chat"); },
   attachFile: function () { return ipcRenderer.invoke("attach-file"); },
   clipboardRead: function () { return ipcRenderer.invoke("clipboard-read"); },

@@ -42,7 +42,13 @@ sealed interface StreamEvent {
  *  - REASONING mode on the primary provider ("reasoning": true).
  *  - An automatic fallback provider if the primary fails before answering.
  *  - Request pacing (~1/second on the primary, its per-IP limit). */
-class AiClient {
+class AiClient(userApiKey: String = "") {
+
+    /** The user's own key for the primary provider (Pollinations).
+     *  Blank = free keyless mode. Mutable so the ViewModel can refresh it
+     *  when the setting changes — the key takes effect on the next
+     *  message, no restart. Never logged. */
+    var userApiKey: String = userApiKey
 
     private data class Provider(
         val baseUrl: String,
@@ -54,7 +60,10 @@ class AiClient {
 
     // Primary (Pollinations / gpt-oss) reasons natively — no param needed.
     // Fallback (APIsFreeLLM) needs its explicit reasoning switch.
-    private val primary = Provider(AiConfig.BASE_URL, AiConfig.MODEL, AiConfig.API_KEY, false, 1200L)
+    // The primary resolves the key per chat call, so a key saved in
+    // Settings takes effect without recreating the client (or the app).
+    private val primary
+        get() = Provider(AiConfig.BASE_URL, AiConfig.MODEL, userApiKey.ifBlank { AiConfig.API_KEY }, false, 1200L)
     private val fallback = Provider(AiConfig.FALLBACK_BASE_URL, AiConfig.FALLBACK_MODEL, AiConfig.FALLBACK_API_KEY, true, 1100L)
 
     private val http = OkHttpClient.Builder()
@@ -174,6 +183,10 @@ class AiClient {
             }
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
+
+    /** Internal (not private) so unit tests can pin the Authorization
+     *  header on the primary request without a network round-trip. */
+    internal fun buildPrimaryRequest(body: String): Request = buildRequest(primary, body)
 
     private suspend fun plainChat(
         provider: Provider,

@@ -58,7 +58,7 @@ function settings() { return loadJson("settings.json", { agent_name: "آورا" 
    خودبه‌خود به سقف بریده و دوباره ذخیره می‌شود؛ همهٔ خواندن‌ها از این
    مسیر می‌گذرند تا هیچ‌وقت حافظهٔ بی‌سقف وارد پرامپت سیستم نشود. */
 function loadMemory() { const raw = loadJson("memory.json", []); const s = sanitizeMemoryFacts(raw); if (s.changed) saveJson("memory.json", s.facts); return s.facts; }
-ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", autoSpeak: s.auto_speak === true, toolLabels: loadStrings().toolLabels, memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
+ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", autoSpeak: s.auto_speak === true, apiKey: s.api_key || "", toolLabels: loadStrings().toolLabels, memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
 ipcMain.handle("send", async function (ev, text) {
   guardIpc(ev);
   if (running) return { ok: false, reason: "busy" }; running = true; stopFlag = false;
@@ -84,6 +84,10 @@ ipcMain.handle("agent-rename", function (ev, name) { guardIpc(ev); const s = set
 /* خواندن خودکار جواب‌ها (Finding 20): عین اندروید (Settings.autoSpeak)؛
    در همان settings.json کنار agent_name ذخیره می‌شود. */
 ipcMain.handle("auto-speak", function (ev, value) { guardIpc(ev); const s = settings(); s.auto_speak = value === true; saveJson("settings.json", s); return { ok: true, autoSpeak: s.auto_speak }; });
+/* کلید API خود کاربر (Finding 39): برای سرویس اصلی (Pollinations)؛
+   خالی = حالت رایگان بدون کلید. در همان settings.json کنار agent_name
+   ذخیره می‌شود؛ مقدار کلید هرگز لاگ نمی‌شود. */
+ipcMain.handle("set-api-key", function (ev, value) { guardIpc(ev); if (typeof value !== "string") return { ok: false, reason: "کلید باید رشته باشد" }; const s = settings(); s.api_key = value.trim(); saveJson("settings.json", s); return { ok: true }; });
 ipcMain.handle("export-chat", async function (ev) {
   guardIpc(ev);
   const history = loadJson("history.json", []); if (!history.length) return { ok: false, reason: "گفتگویی برای خروجی گرفتن نیست" };

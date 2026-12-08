@@ -9,12 +9,14 @@ import org.junit.Test
 
 /**
  * Headless JVM tests for [AiClient]'s pure logic: daily-cap detection,
- * retry/backoff delays, reply parsing and server-error parsing.
+ * retry/backoff delays, reply parsing, server-error parsing, and the
+ * primary-request Authorization header (Finding 39).
  *
  * No android.* imports, no network: [AiClient] is constructed directly
  * (its OkHttpClient is plain JVM) and only its internal pure functions
  * are exercised. The network paths (chat/streamChat/plainChat) cannot run
- * headless and are NOT covered here.
+ * headless and are NOT covered here; [buildPrimaryRequest] only builds
+ * the OkHttp request, so it is covered without any network call.
  */
 class AiClientTest {
 
@@ -218,5 +220,42 @@ class AiClientTest {
     @Test
     fun serverMessage_blankErrorMessageReturnsNull() {
         assertNull(client.serverMessage("""{"error":{"message":"   "}}"""))
+    }
+
+    // ---------- buildPrimaryRequest: user API key (Finding 39) ----------
+
+    @Test
+    fun buildPrimaryRequest_withUserKey_setsBearerAuthorizationHeader() {
+        val req = AiClient("user-key-1").buildPrimaryRequest("{}")
+        assertEquals("Bearer user-key-1", req.header("Authorization"))
+        assertEquals(
+            "https://text.pollinations.ai/openai/chat/completions",
+            req.url.toString()
+        )
+    }
+
+    @Test
+    fun buildPrimaryRequest_blankKey_sendsNoAuthorizationHeader() {
+        val req = AiClient().buildPrimaryRequest("{}")
+        assertNull(req.header("Authorization"))
+    }
+
+    @Test
+    fun buildPrimaryRequest_whitespaceKey_sendsNoAuthorizationHeader() {
+        val req = AiClient("   ").buildPrimaryRequest("{}")
+        assertNull(req.header("Authorization"))
+    }
+
+    @Test
+    fun buildPrimaryRequest_keyUpdatedAfterConstruction_takesEffect() {
+        // The ViewModel refreshes the key on the live client (no restart):
+        // a key set after construction must reach the very next request,
+        // and clearing it must return to keyless mode.
+        val live = AiClient()
+        assertNull(live.buildPrimaryRequest("{}").header("Authorization"))
+        live.userApiKey = "fresh-key"
+        assertEquals("Bearer fresh-key", live.buildPrimaryRequest("{}").header("Authorization"))
+        live.userApiKey = ""
+        assertNull(live.buildPrimaryRequest("{}").header("Authorization"))
     }
 }

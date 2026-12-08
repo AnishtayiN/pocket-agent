@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -53,6 +54,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.anishtayin.pocketagent.AgentViewModel
@@ -70,6 +73,7 @@ import java.io.File
 internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
     val p = LocalPalette.current
     var nameField by rememberSaveable { mutableStateOf(viewModel.agentName.value) }
+    var apiKeyField by rememberSaveable { mutableStateOf(viewModel.userApiKey.value) }
     val memories = viewModel.memoryEntries.toList()
     val mode by viewModel.themeMode
     val autoSpeak by viewModel.autoSpeak
@@ -147,6 +151,34 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("ذخیره اسم") }
                 }
+            }
+            item {
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("کلید API")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "کلید خودت برای سرویس اصلی؛ خالی = حالت رایگان بدون کلید. کلید فقط روی همین گوشی ذخیره می‌شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.muted
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = apiKeyField,
+                    onValueChange = { apiKeyField = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("کلید API خودت") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        viewModel.setUserApiKey(apiKeyField)
+                        Toast.makeText(context, "کلید API ذخیره شد", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("ذخیره کلید") }
             }
             item {
                 Spacer(Modifier.height(14.dp))

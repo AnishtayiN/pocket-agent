@@ -16,6 +16,7 @@ const state = {
   busy: false,
   focused: true,
   autoSpeak: false,
+  apiKey: "", // کلید API خود کاربر (Finding 39)؛ خالی = حالت رایگان بدون کلید
   streaming: false,
   streamBuf: "",
   streamReason: "",
@@ -865,6 +866,27 @@ function openSettingsDialog() {
     hint.className = "hint";
     hint.textContent = "هر پاسخ نهایی با صدا خوانده می‌شود";
     body.appendChild(hint);
+    /* کلید API خود کاربر (Finding 39): فیلد رمز؛ با تغییر، همان‌جا در
+       settings.json ذخیره می‌شود (عین چک‌باکس autoSpeak) و از پیام بعدی
+       روی درخواست‌های سرویس اصلی فرستاده می‌شود — بدون راه‌اندازی دوباره.
+       کلید هیچ‌جای دیگری در UI نشان داده نمی‌شود. */
+    const keyLabel = document.createElement("div");
+    keyLabel.textContent = "کلید API خودت";
+    body.appendChild(keyLabel);
+    const keyInput = document.createElement("input");
+    keyInput.type = "password";
+    keyInput.id = "api-key-input";
+    keyInput.value = state.apiKey;
+    keyInput.placeholder = "خالی = حالت رایگان بدون کلید";
+    keyInput.addEventListener("change", async function () {
+      state.apiKey = keyInput.value.trim();
+      await window.aura.setApiKey(keyInput.value);
+    });
+    body.appendChild(keyInput);
+    const keyHint = document.createElement("div");
+    keyHint.className = "hint";
+    keyHint.textContent = "خالی = حالت رایگان بدون کلید؛ کلید فقط روی همین کامپیوتر ذخیره می‌شود";
+    body.appendChild(keyHint);
   });
 }
 
@@ -963,6 +985,7 @@ async function boot() {
   state.version = data.version;
   state.agentName = data.agentName;
   state.autoSpeak = data.autoSpeak === true;
+  state.apiKey = data.apiKey || "";
   TOOL_LABELS = data.toolLabels || {};
   $("agent-title").textContent = state.agentName;
   $("status-right").textContent = "آورا v" + data.version + " — داده‌ها در %APPDATA%\\Aura";

@@ -34,7 +34,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     val settings = Settings(app)
     val memoryStore = MemoryStore(app.filesDir)
     val voice = Voice(app)
-    private val client = AiClient()
+    private val client = AiClient(settings.userApiKey)
     private val tools = ToolExecutor(app, memoryStore, voice)
 
     val messages = mutableStateListOf<ChatMsg>()
@@ -47,6 +47,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     val themeMode = mutableStateOf(settings.themeMode)
     val autoSpeak = mutableStateOf(settings.autoSpeak)
     val thinkingMode = mutableStateOf(settings.thinkingMode)
+    val userApiKey = mutableStateOf(settings.userApiKey)
     val isListening = mutableStateOf(false)
     /** v9.4 UI state: TTS activity + the words currently heard from the mic. */
     val isSpeaking = mutableStateOf(false)
@@ -250,6 +251,18 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         thinkingMode.value = on
     }
 
+    /** The user's own API key for the primary provider. Blank = free
+     *  keyless mode. The client is updated immediately AND the key is
+     *  re-read from Settings at the start of every turn (runAgent), so
+     *  a key saved in the settings screen takes effect on the next
+     *  message with no app restart. */
+    fun setUserApiKey(key: String) {
+        val clean = key.trim()
+        settings.userApiKey = clean
+        userApiKey.value = clean
+        client.userApiKey = clean
+    }
+
     /** Export the conversation as a plain-text file; returns its path. */
     fun exportChat(): String? {
         val real = messages.filter { it.role == "user" || it.role == "assistant" }
@@ -361,6 +374,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         reasoningText.value = ""
         agentJob = viewModelScope.launch {
             try {
+                // No-restart key: re-read from Settings at the start of
+                // every turn, so a key saved (or cleared) in the settings
+                // screen applies to the very next message.
+                client.userApiKey = settings.userApiKey
                 val state = TurnState()
                 val thinking = settings.thinkingMode
                 val lastUserText = messages.lastOrNull { it.role == "user" }?.content ?: ""
