@@ -20,6 +20,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="pocket_agent_settings.xml" />
+        <include domain="file" path="." />
         <exclude domain="file" path="history.json" />
         <exclude domain="file" path="agent_memory.json" />
         <exclude domain="file" path="attachments" />
@@ -30,6 +31,7 @@
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="pocket_agent_settings.xml" />
+        <include domain="file" path="." />
         <exclude domain="file" path="history.json" />
         <exclude domain="file" path="agent_memory.json" />
         <exclude domain="file" path="attachments" />
