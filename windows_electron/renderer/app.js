@@ -996,6 +996,7 @@ async function boot() {
     showWelcome(false);
     for (const msg of data.history) {
       if (msg.role === "user") addUserMessage(msg.content);
+      else if (msg.error) addAgentBubble(msg.content || "", { error: true });
       else addAgentBubble(msg.content || "");
     }
   } else {
