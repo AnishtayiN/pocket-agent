@@ -144,6 +144,42 @@ async function main() {
     assert.strictEqual(await tools.toolCreateQr({ text: " " }), "خطا: text خالی است");
   });
 
+  /* ---------- سخت‌سازی: کد زبان ویکی‌پدیا (میزبانِ نشانی) ---------- */
+  await ok("wikipedia: کد زبانِ نامعتبر رد می‌شود و هیچ درخواستی به میزبان دلخواه نمی‌رود", async function () {
+    const seen = [];
+    const restore = stubFetch(function (url) { seen.push(String(url)); return Promise.resolve(jsonResponse({ title: "x", extract: "y" })); });
+    try {
+      for (const bad of ["evil.example/x?", "attacker.tld", "en/../..", "a".repeat(40), "en;evil"]) {
+        const out = await tools.toolWikipedia({ title: "ایران", lang: bad });
+        assert.ok(out.indexOf("معتبر نیست") !== -1, "باید برای «" + bad + "» رد شود؛ شد: " + out);
+      }
+      assert.strictEqual(seen.length, 0, "هیچ درخواستی نباید فرستاده شود؛ شد: " + JSON.stringify(seen));
+    } finally { restore(); }
+  });
+  await ok("wikipedia: کد زبان معتبر (fa/en/zh-yue) پذیرفته می‌شود", async function () {
+    const seen = [];
+    const restore = stubFetch(function (url) { seen.push(String(url)); return Promise.resolve(jsonResponse({ title: "ایران", extract: "کشوری در غرب آسیا" })); });
+    try {
+      const out = await tools.toolWikipedia({ title: "ایران", lang: "EN" });
+      assert.ok(out.indexOf("کشوری در غرب آسیا") !== -1, out);
+      assert.ok(seen[0].indexOf("https://en.wikipedia.org/") === 0, seen[0]);
+      await tools.toolWikipedia({ title: "Iran", lang: "zh-yue" });
+      assert.ok(seen[1].indexOf("https://zh-yue.wikipedia.org/") === 0, seen[1]);
+    } finally { restore(); }
+  });
+
+  /* ---------- سخت‌سازی: سقف اندازهٔ فایل‌های فضای کاری ---------- */
+  await ok("write_file: محتوای بیش از ۵ مگابایت رد می‌شود", async function () {
+    const out = await tools.toolWriteFile({ name: "huge.txt", content: "x".repeat(5 * 1024 * 1024 + 1) });
+    assert.ok(out.indexOf("بیش از اندازه بزرگ") !== -1, out);
+    assert.strictEqual(fs.existsSync(path.join(tmpDir, "Aura", "workspace", "huge.txt")), false);
+  });
+  await ok("read_file: فایل بزرگ‌تر از ۲ مگابایت خوانده نمی‌شود", async function () {
+    await tools.toolWriteFile({ name: "big.txt", content: "y".repeat(3 * 1024 * 1024) });
+    const out = await tools.toolReadFile({ name: "big.txt" });
+    assert.ok(out.indexOf("بزرگ‌تر از ۲ مگابایت") !== -1, out);
+  });
+
   /* ---------- سیم‌کشی مغز ---------- */
   await ok("brain: ابزارهای جدید در toolsMap اجرا می‌شوند", async function () {
     const agent = new Agent({}, [], {});

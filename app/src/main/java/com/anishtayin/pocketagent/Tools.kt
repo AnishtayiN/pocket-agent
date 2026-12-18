@@ -448,13 +448,26 @@ class ToolExecutor(
     // ---------- files (private workspace) ----------
 
     private fun safeFile(name: String): File? {
+        if (name.isBlank()) return null
         val f = File(workspace, name)
-        val ws = workspace.canonicalPath
+        // startsWith on the bare root is not a containment test: a sibling
+        // directory whose name merely starts with "workspace" (e.g.
+        // "../workspace-backup/x") passed. Compare against root + separator
+        // and require the result to be strictly below the root.
+        val ws = workspace.canonicalPath + File.separator
         return if (f.canonicalPath.startsWith(ws)) f else null
     }
 
+    /** Hard cap on one write_file payload, so a runaway or injected model
+     *  cannot fill the device's storage from inside the sandbox. */
+    private val writeMaxChars = 1_000_000
+    /** Hard cap on one read_file / process_file input, so a huge file cannot
+     *  OOM the app before it is truncated. */
+    private val readMaxBytes = 2L * 1024 * 1024
+
     private fun writeFile(name: String, content: String): String {
         val f = safeFile(name) ?: return "نام فایل مجاز نیست"
+        if (content.length > writeMaxChars) return "محتوا بیش از اندازه بزرگ است (حداکثر ۱ مگابایت)"
         f.parentFile?.mkdirs()
         f.writeText(content)
         return "فایل «$name» نوشته شد (${content.length} نویسه)"
@@ -463,6 +476,7 @@ class ToolExecutor(
     private fun readFile(name: String): String {
         val f = safeFile(name) ?: return "نام فایل مجاز نیست"
         if (!f.exists()) return "فایل «$name» وجود ندارد"
+        if (f.length() > readMaxBytes) return "فایل بزرگ‌تر از ۲ مگابایت است و خوانده نمی‌شود"
         return f.readText().take(6000)
     }
 
@@ -728,6 +742,15 @@ class ToolExecutor(
         withContext(Dispatchers.IO) {
             val base = from.trim().uppercase(Locale.US)
             val target = to.trim().uppercase(Locale.US)
+            // Same reasoning as the Wikipedia language code: `base` is
+            // interpolated into the URL path, so only a three-letter ISO
+            // currency code may reach it.
+            if (!Regex("^[A-Z]{3}$").matches(base)) {
+                return@withContext ToolOutcome("کد ارز «$base» معتبر نیست (کد سه‌حرفی مثل USD, EUR, IRR بده)")
+            }
+            if (!Regex("^[A-Z]{3}$").matches(target)) {
+                return@withContext ToolOutcome("کد ارز «$target» معتبر نیست (کد سه‌حرفی مثل USD, EUR, IRR بده)")
+            }
             val req = Request.Builder()
                 .url("https://open.er-api.com/v6/latest/$base")
                 .build()
@@ -769,6 +792,13 @@ class ToolExecutor(
     private suspend fun wikipediaSummary(title: String, lang: String): ToolOutcome =
         withContext(Dispatchers.IO) {
             val l = lang.trim().lowercase(Locale.US).ifBlank { "fa" }
+            // The language code is interpolated straight into the URL host, so
+            // an injected value like "evil.example/x?" would send the request
+            // to an attacker-chosen host and feed their JSON into the chat.
+            // Only real Wikipedia language codes are accepted.
+            if (!Regex("^[a-z]{2,3}(-[a-z0-9]{2,8})?$").matches(l)) {
+                return@withContext ToolOutcome("کد زبان «$l» معتبر نیست (نمونهٔ درست: fa، en، ar، zh-yue)")
+            }
             val encoded = URLEncoder.encode(title.trim().replace(' ', '_'), "UTF-8").replace("+", "%20")
             val url = "https://$l.wikipedia.org/api/rest_v1/page/summary/$encoded"
             val req = Request.Builder().url(url).header("User-Agent", "Aura/9.0").build()
@@ -924,8 +954,16 @@ class ToolExecutor(
     // ---------- long-term memory ----------
 
     private fun saveMemory(fact: String): String {
-        return if (memory.add(fact)) "در حافظه بلندمدت ذخیره شد: $fact"
-        else "این مورد از قبل در حافظه بود یا خالی بود"
+        val clean = fact.trim()
+        return when {
+            clean.isBlank() -> "این مورد خالی بود"
+            clean.length > MemoryStore.MAX_FACT_LENGTH ->
+                "ذخیره نشد: هر واقعیت حداکثر ${MemoryStore.MAX_FACT_LENGTH} نویسه می‌تواند باشد"
+            memory.all().size >= MemoryStore.MAX_FACTS ->
+                "ذخیره نشد: حافظه پر است (حداکثر ${MemoryStore.MAX_FACTS} مورد). از کاربر بخواه موارد قدیمی را از تنظیمات پاک کند."
+            memory.add(clean) -> "در حافظه بلندمدت ذخیره شد: $clean"
+            else -> "این مورد از قبل در حافظه بود"
+        }
     }
 
     private fun readMemory(): String {
@@ -936,8 +974,13 @@ class ToolExecutor(
 
     private fun deleteMemory(text: String): String {
         val removed = memory.removeMatching(text)
-        return if (removed > 0) "$removed مورد از حافظه حذف شد"
-        else "موردی مطابق «$text» در حافظه پیدا نشد"
+        return when {
+            removed < 0 -> "حذف گروهی رد شد: «$text» با بیش از ۵ مورد مطابقت دارد. برای پاک‌کردن چند مورد، هر کدام را جداگانه و با عبارت دقیق‌تر بگو، یا از تنظیمات حافظه را ویرایش کن."
+            removed > 0 -> "$removed مورد از حافظه حذف شد"
+            text.trim().length < MemoryStore.MIN_DELETE_FRAGMENT ->
+                "عبارت «$text» خیلی کوتاه است؛ برای جلوگیری از پاک‌شدن کل حافظه، حداقل ۳ نویسه بنویس"
+            else -> "موردی مطابق «$text» در حافظه پیدا نشد"
+        }
     }
 
     companion object {
@@ -1041,9 +1084,9 @@ class ToolExecutor(
                     JSONObject().put("text", strProp("Fragment that matches the memory entries to remove")), listOf("text")))
                 put(fn("process_file", "Extract and read the content of a file in the workspace: PDF text, plain-text/code files, or a CSV summary. Use it for files the user attached or that you wrote earlier when you need their full content.",
                     JSONObject().put("name", strProp("File name in the workspace")), listOf("name")))
-                put(fn("run_python", "Run a Python 3 code snippet on the device and get its stdout/stderr back. No interactive input; 25-second limit. Use it to test and debug code.",
+                put(fn("run_python", "Run a Python 3 code snippet on the device and get its stdout/stderr back. No interactive input; 25-second limit. The user is shown the code and must approve every single run — if they refuse, nothing runs, so propose another approach. Use it to test and debug code.",
                     JSONObject().put("code", strProp("Python code to execute")), listOf("code")))
-                put(fn("run_python_file", "Run a Python file from the workspace on the device and get its output or traceback back. This is your debug step after writing a .py file: run it, read the error, fix the file with write_file, run again.",
+                put(fn("run_python_file", "Run a Python file from the workspace on the device and get its output or traceback back. The user is shown the file name and must approve every single run — if they refuse, nothing runs. This is your debug step after writing a .py file: run it, read the error, fix the file with write_file, run again.",
                     JSONObject().put("name", strProp("Python file name in the workspace, e.g. script.py")), listOf("name")))
                 put(fn("get_weather", "Get the CURRENT live weather for a city (temperature, feels-like, humidity, wind, today's min/max). Keyless and instant — prefer it over web search for weather questions.",
                     JSONObject().put("city", strProp("City name in English, e.g. Tehran, Kermanshah, London")), listOf("city")))
@@ -1116,16 +1159,70 @@ class ToolExecutor(
     }
 }
 
+/** Linear-time equivalent of `s.replace(Regex("<[^>]+>"), " ")`.
+ *  The regex is quadratic on hostile markup: a long run of "<" with no ">"
+ *  makes the engine scan to the end of the string from every start
+ *  position, so one fetched page could pin a core for minutes. This scanner
+ *  does exactly what the regex does — a "<", one or more non-">" characters
+ *  and a ">" become a single space — in a single left-to-right pass. */
+private fun stripTagsLinear(s: String): String {
+    val sb = StringBuilder(s.length)
+    var i = 0
+    while (i < s.length) {
+        val lt = s.indexOf('<', i)
+        if (lt < 0) {
+            sb.append(s, i, s.length)
+            break
+        }
+        val gt = s.indexOf('>', lt + 1)
+        if (gt < 0) {
+            // no ">" left at all: the regex cannot match anything from here
+            sb.append(s, lt, s.length)
+            break
+        }
+        if (gt == lt + 1) {
+            // "<>" — the regex needs at least one character between the
+            // brackets, so this is not a tag; emit "<" and keep scanning.
+            sb.append(s, i, lt + 1)
+            i = lt + 1
+            continue
+        }
+        sb.append(s, i, lt)
+        sb.append(' ')
+        i = gt + 1
+    }
+    return sb.toString()
+}
+
+/** Hard cap on the HTML handed to [htmlToText]. The result is truncated to
+ *  12 000 characters of text anyway, so a larger page only costs CPU. */
+private const val HTML_MAX_INPUT = 500_000
+
 /** Minimal HTML → text: drops script/style/comments, keeps line breaks.
  *  Top-level + internal (not a private method) so unit tests can pin the
  *  web-fetch fallback's text extraction without an Android Context. */
 internal fun htmlToText(html: String): String {
-    var t = html
-        .replace(Regex("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>"), " ")
-        .replace(Regex("(?s)<!--.*?-->"), " ")
-        .replace(Regex("(?i)<br\\s*/?>"), "\n")
-        .replace(Regex("(?i)</(p|div|li|tr|h[1-6]|section|article)>"), "\n")
-    t = t.replace(Regex("<[^>]+>"), " ")
+    val src = if (html.length > HTML_MAX_INPUT) html.substring(0, HTML_MAX_INPUT) else html
+    val lower = src.lowercase(java.util.Locale.ROOT)
+    var t = src
+    // The paired-tag pass uses a lazy `.*?</\1>`, which is O(k·n) when a page
+    // has many unclosed openings. An alternative whose closing tag is absent
+    // can never match, so build the pattern from the names that do occur —
+    // identical output, no wasted scanning.
+    val paired = listOf("script", "style", "noscript", "svg").filter { lower.contains("</" + it + ">") }
+    if (paired.isNotEmpty()) {
+        t = t.replace(Regex("(?is)<(" + paired.joinToString("|") + ")[^>]*>.*?</\\1>"), " ")
+    }
+    if (lower.contains("-->")) {
+        t = t.replace(Regex("(?s)<!--.*?-->"), " ")
+    }
+    if (lower.contains("<br")) {
+        t = t.replace(Regex("(?i)<br\\s*/?>"), "\n")
+    }
+    if (lower.contains("</")) {
+        t = t.replace(Regex("(?i)</(p|div|li|tr|h[1-6]|section|article)>"), "\n")
+    }
+    t = stripTagsLinear(t)
     val entities = mapOf(
         "&nbsp;" to " ", "&amp;" to "&", "&lt;" to "<", "&gt;" to ">",
         "&quot;" to "\"", "&#39;" to "'", "&apos;" to "'"

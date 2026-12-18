@@ -260,23 +260,25 @@ async function main() {
   await okAsync("هندلر set-api-key ثبت شده است", async function () {
     assert.strictEqual(typeof stub.handlers["set-api-key"], "function");
   });
-  await okAsync("bootstrap بدون کلید → apiKey خالی", async function () {
+  await okAsync("bootstrap بدون کلید → hasApiKey نادرست و بدون فیلد apiKey", async function () {
     const out = await stub.handlers.bootstrap(trustedEvent);
-    assert.strictEqual(out.apiKey, "");
+    assert.strictEqual(out.hasApiKey, false);
+    assert.strictEqual("apiKey" in out, false, "کلید هرگز نباید به رندرر فرستاده شود");
   });
   await okAsync("set-api-key: کلید trim و در settings.json ذخیره می‌شود", async function () {
     const out = await stub.handlers["set-api-key"](trustedEvent, "  user-key-1  ");
     assert.strictEqual(out.ok, true);
     assert.strictEqual(readSettings().api_key, "user-key-1");
     const boot = await stub.handlers.bootstrap(trustedEvent);
-    assert.strictEqual(boot.apiKey, "user-key-1");
+    assert.strictEqual(boot.hasApiKey, true);
+    assert.strictEqual("apiKey" in boot, false, "کلید هرگز نباید به رندرر فرستاده شود");
   });
   await okAsync("set-api-key: کلید خالی، کلید قبلی را پاک می‌کند", async function () {
     const out = await stub.handlers["set-api-key"](trustedEvent, "   ");
     assert.strictEqual(out.ok, true);
     assert.strictEqual(readSettings().api_key, "");
     const boot = await stub.handlers.bootstrap(trustedEvent);
-    assert.strictEqual(boot.apiKey, "");
+    assert.strictEqual(boot.hasApiKey, false);
   });
   await okAsync("set-api-key: غیررشته‌ای رد می‌شود و settings.json دست نمی‌خورد", async function () {
     await stub.handlers["set-api-key"](trustedEvent, "keep-me");

@@ -10,7 +10,8 @@
   Once an <include> is present, only the included files are backed up,
   so this is an allowlist: ONLY the non-sensitive settings
   SharedPreferences (agent name, theme, TTS/thinking toggles, onboarding
-  flag — see Settings.kt; no API keys are stored there) are backed up.
+  flag — see Settings.kt) are backed up. The user's API key lives in a
+  separate, non-included pocket_agent_secrets.xml, so it is never uploaded.
   No file-domain entries are listed on purpose: this is an allowlist,
   so only the included SharedPreferences are backed up and nothing in
   filesDir ever leaves the device. (Explicit file excludes were removed:

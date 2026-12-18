@@ -207,12 +207,21 @@ internal fun SourcesSection(sources: String) {
                         .background(p.chipBg)
                         .border(1.dp, p.chipBorder, RoundedCornerShape(50))
                         .clickable {
-                            try {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
-                                )
-                            } catch (e: Exception) {
+                            // Source URLs come from remote APIs and from the
+                            // model, and ACTION_VIEW accepts any scheme: an
+                            // `intent:`, `sms:` or `content:` URL would launch
+                            // an arbitrary activity or a pre-addressed message
+                            // on tap. Only real web links are opened.
+                            val uri = android.net.Uri.parse(url)
+                            val scheme = uri.scheme?.lowercase()
+                            if (scheme != "http" && scheme != "https") {
                                 Toast.makeText(context, "لینک باز نشد", Toast.LENGTH_SHORT).show()
+                            } else {
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "لینک باز نشد", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
                         .padding(horizontal = 10.dp, vertical = 5.dp),

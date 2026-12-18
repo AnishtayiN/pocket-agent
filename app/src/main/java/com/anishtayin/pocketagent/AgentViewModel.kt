@@ -14,12 +14,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** One pending "may I run this Python?" question. [respond] is called exactly
+ *  once, by the confirmation dialog (or by a cancelled turn, as a denial). */
+class PythonRequest(val code: String, val respond: (Boolean) -> Unit)
 
 /** The agent's work loop, built so thinking actually DOES something:
  *  1) Work loop — the model reasons (streamed live), calls tools, repeats.
@@ -56,6 +62,14 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     /** Live streaming state for the in-flight answer. */
     val streamingText = mutableStateOf("")
     val reasoningText = mutableStateOf("")
+
+    /** A run_python / run_python_file call waiting for the user's explicit
+     *  approval. Until v9.7.0 the Android agent executed model-written Python
+     *  with no confirmation at all, so any attacker-controlled text the model
+     *  read (a web page, a search result) could become code running with the
+     *  app's full permissions. The Windows half already gated this
+     *  (windows_electron/src/lib/python-gate.js); this is the same gate. */
+    val pendingPython = mutableStateOf<PythonRequest?>(null)
 
     private var agentJob: Job? = null
     @Volatile
@@ -110,7 +124,22 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         stopRequested = true
         client.cancelActive()
         agentJob?.cancel()
+        // a pending approval must not outlive the cancelled turn
+        pendingPython.value?.respond(false)
+        pendingPython.value = null
     }
+
+    /** Suspends the agent loop until the user approves or rejects running
+     *  [code] on the device. Fails closed: cancelling the turn (Stop, or the
+     *  window going away) resolves as "denied". */
+    private suspend fun requestPythonApproval(code: String): Boolean =
+        suspendCancellableCoroutine { cont ->
+            pendingPython.value = PythonRequest(code) { allowed ->
+                pendingPython.value = null
+                if (cont.isActive) cont.resume(allowed)
+            }
+            cont.invokeOnCancellation { pendingPython.value = null }
+        }
 
     /** Re-run the last user message, dropping the previous answer. */
     fun regenerate() {
@@ -544,6 +573,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 messages.add(ChatMsg(role = "assistant", content = reply.content))
             }
             for (tc in reply.toolCalls) {
+                // Stop must actually stop: without this check the tool calls
+                // of an interrupted stream still ran, because several tools
+                // are not suspending and never reach a cancellation point.
+                if (stopRequested) break
                 val isPlan = tc.name == "update_plan"
                 val label = ToolExecutor.label(tc.name)
                 statusText.value = label + "…"
@@ -561,6 +594,27 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 persist()
+                // No model-written code runs without the user's explicit yes.
+                if (tc.name == "run_python" || tc.name == "run_python_file") {
+                    val code = try {
+                        val a = JSONObject(tc.arguments)
+                        if (tc.name == "run_python") a.optString("code") else a.optString("name")
+                    } catch (e: Exception) {
+                        ""
+                    }
+                    if (!requestPythonApproval(code)) {
+                        if (!isPlan && rowIndex < messages.size && messages[rowIndex].role == "tool-ui") {
+                            messages[rowIndex] = messages[rowIndex].copy(toolDone = true)
+                        }
+                        apiMessages.put(JSONObject().apply {
+                            put("role", "tool")
+                            put("tool_call_id", tc.id)
+                            put("content", "کاربر اجرای این کد پایتون را رد کرد؛ کد اجرا نشد. راه دیگری پیشنهاد بده یا از کاربر بپرس چه کاری انجام دهد.")
+                        })
+                        persist()
+                        continue
+                    }
+                }
                 val outcome = tools.execute(tc.name, tc.arguments)
                 if (!isPlan && rowIndex < messages.size && messages[rowIndex].role == "tool-ui") {
                     messages[rowIndex] = messages[rowIndex].copy(toolDone = true)
@@ -588,9 +642,21 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     } catch (e: Exception) {
                         ""
                     }
+                    // The name is model-controlled and was NOT validated here
+                    // before: a name like "../history.json" produced a file
+                    // card pointing at the chat transcript, which the share /
+                    // open buttons then handed to another app. Re-check the
+                    // canonical path against the workspace root and fail closed.
                     if (fname.isNotBlank()) {
-                        val f = File(getApplication<Application>().filesDir, "workspace/$fname")
-                        if (f.exists()) state.lastWrittenFile = f.absolutePath
+                        val ws = File(getApplication<Application>().filesDir, "workspace")
+                        val f = File(ws, fname)
+                        val ok = try {
+                            val root = ws.canonicalPath + File.separator
+                            f.isFile && f.canonicalPath.startsWith(root)
+                        } catch (e: Exception) {
+                            false
+                        }
+                        if (ok) state.lastWrittenFile = f.absolutePath
                     }
                 }
                 apiMessages.put(JSONObject().apply {

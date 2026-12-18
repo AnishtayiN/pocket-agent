@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  FileProvider roots are narrowed to the directories the app actually shares.
+  The previous single <files-path path="."/> exposed ALL of filesDir, which
+  holds history.json (the whole chat transcript) and agent_memory.json (the
+  user's long-term personal facts): a file card whose path had not been
+  validated could hand either of them to another app through
+  FLAG_GRANT_READ_URI_PERMISSION.
+
+  Only these four sub-directories are shareable:
+    attachments/ — camera captures written by the composer
+    workspace/   — files the agent produced (write_file)
+    exports/     — the "export chat" .txt the user explicitly shares
+    images/      — generated / QR images
+-->
 <paths>
-    <files-path name="files" path="." />
+    <files-path name="attachments" path="attachments/" />
+    <files-path name="workspace" path="workspace/" />
+    <files-path name="exports" path="exports/" />
+    <files-path name="images" path="images/" />
 </paths>

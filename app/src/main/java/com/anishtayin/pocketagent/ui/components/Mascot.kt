@@ -164,6 +164,13 @@ internal fun AuraOrb(
         animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Restart),
         label = "wave2"
     )
+    /* slow, non-repeating-looking phase used for the tiny eye saccades, so the
+       gaze never sits perfectly still even when the device is not moving */
+    val saccade by t.animateFloat(
+        initialValue = 0f, targetValue = (2 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(5200), RepeatMode.Restart),
+        label = "saccade"
+    )
     // success particle burst progress (one tween per mood change)
     val burst by animateFloatAsState(
         targetValue = if (mode == OrbMode.Success) 1f else 0f,
@@ -321,7 +328,8 @@ internal fun AuraOrb(
                     )
                 }
             }
-            // the 5 glowing particles riding ring 2 — faster while thinking
+            // the 5 glowing particles riding ring 2 — faster while thinking,
+            // each with a short fading trail so the orbit reads as motion
             val particleTint = when (eff) {
                 OrbMode.Error -> p.danger
                 OrbMode.Sleep -> p.accent2.copy(alpha = 0.5f)
@@ -330,14 +338,39 @@ internal fun AuraOrb(
             }
             val pr = r * 0.80f
             for (i in 0 until 5) {
-                val a = Math.toRadians(((angle2 + i * 72f) % 360f).toDouble())
-                val px = c.x + pr * cos(a).toFloat()
-                val py = c.y + pr * 0.42f * sin(a).toFloat()
-                drawCircle(
-                    color = particleTint,
-                    radius = r * (if (thinking) 0.075f else 0.05f),
-                    center = Offset(px, py)
-                )
+                for (k in 3 downTo 0) {
+                    val deg = ((angle2 + i * 72f - k * 9f) % 360f + 360f) % 360f
+                    val a = Math.toRadians(deg.toDouble())
+                    val px = c.x + pr * cos(a).toFloat()
+                    val py = c.y + pr * 0.42f * sin(a).toFloat()
+                    if (k == 0) {
+                        drawCircle(
+                            color = particleTint,
+                            radius = r * (if (thinking) 0.075f else 0.05f),
+                            center = Offset(px, py)
+                        )
+                    } else {
+                        drawCircle(
+                            color = particleTint.copy(alpha = (1f - k * 0.28f) * 0.5f),
+                            radius = r * (if (thinking) 0.06f else 0.04f) * (1f - k * 0.2f),
+                            center = Offset(px, py)
+                        )
+                    }
+                }
+            }
+            // orbit ring 3: thin, counter-rotating — the gyro feel
+            rotate(degrees = -angle2 * 0.7f, pivot = c) {
+                scale(scaleX = 1f, scaleY = 0.55f, pivot = c) {
+                    drawCircle(
+                        brush = Brush.sweepGradient(
+                            listOf(Color.Transparent, p.accent3, p.accent1,
+                                Color.Transparent),
+                            center = c
+                        ),
+                        radius = r * 0.92f, center = c,
+                        style = Stroke(width = 1.1.dp.toPx())
+                    )
+                }
             }
 
             // layered radial body: teal glow upper-start → violet depth
@@ -366,6 +399,19 @@ internal fun AuraOrb(
                 ),
                 radius = coreR, center = coreCenter
             )
+            // fresnel rim — a thin bright edge that lifts the body off the
+            // background, the same glass-shell effect as the Three.js version
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.Transparent,
+                        haloColor.copy(alpha = if (eff == OrbMode.Sleep) 0.25f else 0.6f)
+                    ),
+                    center = coreCenter, radius = coreR
+                ),
+                radius = coreR, center = coreCenter
+            )
             // specular highlight, upper-start (the glass look)
             drawCircle(
                 color = _mixCompat(p.accent1, Color.White, 0.72f)
@@ -373,16 +419,38 @@ internal fun AuraOrb(
                 radius = r * 0.15f,
                 center = Offset(c.x - r * 0.36f, c.y - r * 0.42f)
             )
+            // second, smaller glint
+            drawCircle(
+                color = Color.White.copy(alpha = if (eff == OrbMode.Sleep) 0.2f else 0.55f),
+                radius = r * 0.05f,
+                center = Offset(c.x - r * 0.58f, c.y - r * 0.24f)
+            )
 
-            // face — eyes, blink lids, smile (the mascot character)
+            // face — eyes (iris + sliding pupil + two glints), brows, mouth
             val ink = Color(0xFF0B1024)
-            val eyeR = r * 0.115f
+            val eyeR = r * 0.125f
             val eyeDx = r * 0.30f
-            val eyeLookX = if (thinking) 0f else tilt * 0.5f + sin(breath * 0.4f) * 0.25f
-            val eyeLookY = if (thinking) -r * 0.14f else sin(breath * 0.3f) * r * 0.05f
+            // gaze: the tilt sensor plus tiny saccades, so the eyes never
+            // sit perfectly still — this is what makes the character read
+            // as "looking at you" rather than as a static drawing.
+            val sacc = sin(saccade) * sin(saccade * 2.3f)
+            val eyeLookX = if (thinking) 0f else tilt * 0.5f + sin(breath * 0.4f) * 0.25f + sacc * 0.22f
+            val eyeLookY = if (thinking) -r * 0.14f else sin(breath * 0.3f) * r * 0.05f + sacc * r * 0.03f
             val eyeY = c.y - r * 0.08f + eyeLookY
+            val irisColor = when (eff) {
+                OrbMode.Error -> p.danger
+                OrbMode.Success -> p.success
+                OrbMode.Sleep -> p.accent2.copy(alpha = 0.6f)
+                else -> p.accent1
+            }
+            val squint = when (eff) {
+                OrbMode.Success -> 0.35f
+                OrbMode.Error -> 0.22f
+                else -> 0f
+            }
+            val openH = 1f - squint * 0.9f
             for (s in listOf(-1f, 1f)) {
-                val ex = c.x + s * eyeDx + eyeLookX * r * 0.12f
+                val ex = c.x + s * eyeDx + eyeLookX * r * 0.06f
                 if (blink && !thinking && eff != OrbMode.Sleep) {
                     // closed lid: a soft curved line
                     drawArc(
@@ -393,28 +461,94 @@ internal fun AuraOrb(
                         style = Stroke(width = eyeR * 0.32f, cap = StrokeCap.Round)
                     )
                 } else {
-                    scale(scaleX = 0.84f, scaleY = 1f, pivot = Offset(ex, eyeY)) {
+                    scale(scaleX = 0.84f, scaleY = openH, pivot = Offset(ex, eyeY)) {
                         drawCircle(color = ink, radius = eyeR, center = Offset(ex, eyeY))
+                        // glowing iris + pupil slide together inside the eye
+                        val ix = ex + eyeLookX * eyeR * 0.34f
+                        val iy = eyeY + eyeLookY * 0.2f
+                        drawCircle(color = irisColor, radius = eyeR * 0.62f, center = Offset(ix, iy))
+                        drawCircle(color = ink, radius = eyeR * 0.36f, center = Offset(ix, iy))
+                        // two fixed glints: reflections stay put while the eye moves
+                        drawCircle(
+                            color = Color.White,
+                            radius = eyeR * 0.26f,
+                            center = Offset(ex + eyeR * 0.34f, eyeY - eyeR * 0.36f)
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.75f),
+                            radius = eyeR * 0.12f,
+                            center = Offset(ex - eyeR * 0.30f, eyeY + eyeR * 0.26f)
+                        )
                     }
-                    drawCircle(
-                        color = Color.White,
-                        radius = eyeR * 0.30f,
-                        center = Offset(ex + eyeR * 0.26f, eyeY - eyeR * 0.32f)
+                }
+            }
+            // brows — lift when listening / happy, tilt when error, drop in sleep
+            val browLift = when (eff) {
+                OrbMode.Listening -> r * 0.05f
+                OrbMode.Success -> r * 0.06f
+                OrbMode.Thinking -> r * 0.02f
+                OrbMode.Error -> -r * 0.025f
+                OrbMode.Sleep -> -r * 0.05f
+                else -> 0f
+            }
+            val browTilt = when (eff) {
+                OrbMode.Error -> 22f
+                OrbMode.Thinking -> 8f
+                OrbMode.Sleep -> 6f
+                else -> 0f
+            }
+            for (s in listOf(-1f, 1f)) {
+                val bx = c.x + s * eyeDx
+                val by = c.y - r * 0.31f - browLift
+                rotate(degrees = -s * browTilt, pivot = Offset(bx, by)) {
+                    drawLine(
+                        color = ink.copy(alpha = if (eff == OrbMode.Sleep) 0.55f else 0.9f),
+                        start = Offset(bx - r * 0.10f, by),
+                        end = Offset(bx + r * 0.10f, by),
+                        strokeWidth = r * 0.034f,
+                        cap = StrokeCap.Round
                     )
                 }
             }
-            // the simple smile
-            val smileDim = if (eff == OrbMode.Sleep) 0.5f else 1f
-            drawArc(
-                color = ink.copy(alpha = if (eff == OrbMode.Sleep) 0.6f else 0.95f),
-                startAngle = 18f, sweepAngle = 144f, useCenter = false,
-                topLeft = Offset(c.x - r * 0.30f * smileDim, c.y + r * 0.16f),
-                size = androidx.compose.ui.geometry.Size(r * 0.60f * smileDim, r * 0.46f * smileDim),
-                style = Stroke(width = r * 0.045f, cap = StrokeCap.Round)
-            )
+            // mouth — voice circle / flat line / smile
+            val talking = eff == OrbMode.Listening || eff == OrbMode.Speaking
+            val mouthCenter = Offset(c.x, c.y + r * 0.30f)
+            if (talking || (eff == OrbMode.Success && sin(breath * 4f) > 0.2f)) {
+                val v = 0.75f + 0.25f * sin(breath * 3f)
+                scale(scaleX = 0.9f + v * 0.2f, scaleY = 0.6f + v * 0.6f, pivot = mouthCenter) {
+                    drawCircle(
+                        color = ink,
+                        radius = r * 0.10f,
+                        center = mouthCenter,
+                        style = Stroke(width = r * 0.045f)
+                    )
+                }
+            } else if (eff == OrbMode.Error || eff == OrbMode.Sleep) {
+                drawLine(
+                    color = ink.copy(alpha = if (eff == OrbMode.Sleep) 0.6f else 0.95f),
+                    start = Offset(c.x - r * 0.16f, mouthCenter.y),
+                    end = Offset(c.x + r * 0.16f, mouthCenter.y),
+                    strokeWidth = r * 0.045f,
+                    cap = StrokeCap.Round
+                )
+            } else {
+                drawArc(
+                    color = ink.copy(alpha = 0.95f),
+                    startAngle = 18f, sweepAngle = 144f, useCenter = false,
+                    topLeft = Offset(c.x - r * 0.30f, c.y + r * 0.16f),
+                    size = androidx.compose.ui.geometry.Size(r * 0.60f, r * 0.46f),
+                    style = Stroke(width = r * 0.045f, cap = StrokeCap.Round)
+                )
+            }
 
-            // success particle burst — one happy explosion
+            // success particle burst — one happy explosion + an expanding ring
             if (burst > 0.01f && burst < 0.99f) {
+                drawCircle(
+                    color = p.success.copy(alpha = (1f - burst) * 0.55f),
+                    radius = r * (0.85f + burst * 1.15f),
+                    center = c,
+                    style = Stroke(width = r * 0.03f)
+                )
                 for (i in 0 until 10) {
                     val a = i * 36f
                     val rad = angle + a
@@ -484,19 +618,37 @@ internal fun StaticMascot(size: Dp, p: PocketPalette, modifier: Modifier = Modif
             radius = r * 0.15f,
             center = Offset(c.x - r * 0.36f, c.y - r * 0.42f)
         )
-        // face
+        // face — same iris/pupil/glint/brow build as the animated orb, drawn
+        // once (no infinite animation: one canvas per chat row must not cost
+        // frames)
         val ink = Color(0xFF0B1024)
-        val eyeR = r * 0.115f
+        val eyeR = r * 0.125f
         val eyeY = c.y - r * 0.08f
         for (s in listOf(-1f, 1f)) {
             val ex = c.x + s * r * 0.30f
             scale(scaleX = 0.84f, scaleY = 1f, pivot = Offset(ex, eyeY)) {
                 drawCircle(color = ink, radius = eyeR, center = Offset(ex, eyeY))
+                drawCircle(color = p.accent1, radius = eyeR * 0.62f, center = Offset(ex, eyeY))
+                drawCircle(color = ink, radius = eyeR * 0.36f, center = Offset(ex, eyeY))
+                drawCircle(
+                    color = Color.White,
+                    radius = eyeR * 0.26f,
+                    center = Offset(ex + eyeR * 0.34f, eyeY - eyeR * 0.36f)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.75f),
+                    radius = eyeR * 0.12f,
+                    center = Offset(ex - eyeR * 0.30f, eyeY + eyeR * 0.26f)
+                )
             }
-            drawCircle(
-                color = Color.White,
-                radius = eyeR * 0.30f,
-                center = Offset(ex + eyeR * 0.26f, eyeY - eyeR * 0.32f)
+            val bx = c.x + s * r * 0.30f
+            val by = c.y - r * 0.31f
+            drawLine(
+                color = ink.copy(alpha = 0.9f),
+                start = Offset(bx - r * 0.10f, by),
+                end = Offset(bx + r * 0.10f, by),
+                strokeWidth = r * 0.034f,
+                cap = StrokeCap.Round
             )
         }
         drawArc(

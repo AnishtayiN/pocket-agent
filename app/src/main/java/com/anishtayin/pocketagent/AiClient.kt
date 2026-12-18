@@ -398,10 +398,15 @@ class AiClient(userApiKey: String = "") {
             for (i in 0 until arr.length()) {
                 val tc = arr.getJSONObject(i)
                 val fn = tc.optJSONObject("function") ?: continue
+                val name = fn.optString("name")
+                // A blank function name would reach tools.execute("") and burn
+                // a round of the tool budget; the streaming path already
+                // filters these out.
+                if (name.isBlank()) continue
                 calls.add(
                     ToolCall(
                         id = tc.optString("id").ifBlank { "call_$i" },
-                        name = fn.optString("name"),
+                        name = name,
                         arguments = fn.optString("arguments").ifBlank { "{}" }
                     )
                 )

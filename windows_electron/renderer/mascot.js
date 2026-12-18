@@ -3,8 +3,10 @@
  * ماسکات واحد جیبی — Three.js (نسخهٔ ویندوز)
  * یک کاراکتر، دو موتور: این نسخه باید با نسخهٔ اندروید عین هم دیده شود.
  * طراحی مشترک: بدنهٔ کروی براق با گرادیان شفقی (فیروزه‌ای→بنفش)، clearcoat،
- * دو چشم تیرهٔ براق با هایلایت سفید، لبخند ساده، حلقهٔ مداری با ۵ ذرهٔ
- * نورانی، هالهٔ نور پشت بدن و سایهٔ نرم زیر بدن. ۷ حالت از وضعیت واقعی.
+ * پوستهٔ هالهٔ Fresnel، نوار شفقی روی بدن، دو چشم تیرهٔ براق با عنبیهٔ
+ * نورانی و مردمکِ متحرک، دو هایلایت سفید، ابروهای واکنشی، دهان با سه حالت
+ * (لبخند / دایرهٔ صوتی / خط صاف)، دو حلقهٔ مداری با ذرات نورانی و دنباله،
+ * هالهٔ نور پشت بدن و سایهٔ نرم زیر بدن. ۷ حالت از وضعیت واقعی.
  */
 
 const MASCOT_REACTIONS = [
@@ -32,6 +34,13 @@ function createMascot(canvas, options) {
     amplitude: 0,            // سطح صدای شنیده‌شده (listening)
     reduced: !!opts.reduced, // نسخهٔ کم‌مصرف
     visible: true,
+    /* نگاهِ زنده: مردمک‌ها با مکث‌های کوتاه (saccade) می‌پرند، مثل چشم واقعی */
+    gazeX: 0, gazeY: 0,
+    saccadeAt: 0,
+    /* پلک‌زدن نرم: ۰ باز … ۱ بسته */
+    blinkK: 0,
+    blinkStart: 0,
+    nextBlink: 0,
   };
 
   let renderer = null;
@@ -47,6 +56,13 @@ function createMascot(canvas, options) {
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = false;
+  /* Tone mapping و فضای رنگی sRGB، اگر این نسخهٔ three آن‌ها را داشته باشد
+     (گارد، چون تست‌ها یک THREE تقلبی تزریق می‌کنند). */
+  if (THREE.ACESFilmicToneMapping !== undefined) {
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+  }
+  if (THREE.SRGBColorSpace !== undefined) renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
@@ -58,15 +74,27 @@ function createMascot(canvas, options) {
 
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color("#4F46E5"),
-    roughness: 0.18,
-    metalness: 0.05,
+    roughness: 0.16,
+    metalness: 0.08,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.16,
+    clearcoatRoughness: 0.12,
     emissive: new THREE.Color("#1B1240"),
-    emissiveIntensity: 0.55,
+    emissiveIntensity: 0.6,
   });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(1.55, 48, 48), bodyMat);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1.55, 64, 64), bodyMat);
   bodyGroup.add(body);
+
+  /* پوستهٔ Fresnel: کره‌ای کمی بزرگ‌تر که از پشت دیده می‌شود و لبهٔ بدنه را
+     روشن می‌کند — همان «هالهٔ دورِ شیشه» که بدنه را از پس‌زمینه جدا می‌کند. */
+  const shellMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color("#7DD3FC"),
+    transparent: true,
+    opacity: 0.28,
+    depthWrite: false,
+    side: THREE.BackSide !== undefined ? THREE.BackSide : 1,
+  });
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1.72, 48, 48), shellMat);
+  bodyGroup.add(shell);
 
   /* گرادیان شفقی با نورهای رنگی (فیروزه‌ای از چپ، بنفش از راست) */
   const keyLight = new THREE.PointLight(new THREE.Color("#22D3EE"), 22, 30);
@@ -75,6 +103,10 @@ function createMascot(canvas, options) {
   const rimLight = new THREE.PointLight(new THREE.Color("#C084FC"), 20, 30);
   rimLight.position.set(3.4, -1.6, 2.6);
   scene.add(rimLight);
+  /* نورِ پشت برای لبهٔ روشن بالای بدنه */
+  const backLight = new THREE.PointLight(new THREE.Color("#A5F3FC"), 14, 30);
+  backLight.position.set(0.4, 3.4, -3.2);
+  scene.add(backLight);
   scene.add(new THREE.AmbientLight(new THREE.Color("#8899CC"), 0.5));
 
   /* هایلایت specular (برق شیشه‌ای بالا-چپ) */
@@ -85,56 +117,106 @@ function createMascot(canvas, options) {
   highlight.position.set(-0.52, 0.82, 1.28);
   highlight.scale.set(1, 0.62, 0.55);
   bodyGroup.add(highlight);
+  /* هایلایت دوم، کوچک‌تر — دو نقطهٔ برق، شیشه را واقعی‌تر می‌کند */
+  const highlight2 = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 16, 16),
+    new THREE.MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.55 })
+  );
+  highlight2.position.set(-0.92, 0.36, 1.22);
+  highlight2.scale.set(1, 0.7, 0.5);
+  bodyGroup.add(highlight2);
 
-  /* --- چشم‌ها: تیرهٔ براق + هایلایت سفید --- */
+  /* --- چشم‌ها: کرهٔ تیرهٔ براق + عنبیهٔ نورانی + مردمکِ متحرک + دو هایلایت ---
+     مردمک‌ها گروه «نگاه» را می‌سازند؛ گروه نگاه روی کرهٔ چشم جابه‌جا می‌شود و
+     همین است که کاراکتر را «زنده و نگاه‌کننده» نشان می‌دهد. هایلایت‌ها ثابت
+     می‌مانند (بازتاب نور) تا چشم، شیشه‌ای به نظر برسد. */
   const eyeMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color("#0B1024"), roughness: 0.08, clearcoat: 1,
+    color: new THREE.Color("#0B1024"), roughness: 0.06, clearcoat: 1,
   });
-  const eyeGeo = new THREE.SphereGeometry(0.20, 24, 24);
+  const irisMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#22D3EE") });
+  const pupilMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#05070F") });
+  const sparkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#FFFFFF") });
+  const inkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#0B1024") });
+
+  const eyeGeo = new THREE.SphereGeometry(0.25, 28, 28);
+  const irisGeo = new THREE.SphereGeometry(0.135, 20, 20);
+  const pupilGeo = new THREE.SphereGeometry(0.078, 16, 16);
+  const sparkGeo = new THREE.SphereGeometry(0.05, 12, 12);
+  const sparkGeo2 = new THREE.SphereGeometry(0.024, 10, 10);
+
   const eyes = [];
   function makeEye(x) {
-    const g = new THREE.Group();
-    const e = new THREE.Mesh(eyeGeo, eyeMat);
-    e.scale.set(1, 1.12, 0.72);
-    g.add(e);
-    const spark = new THREE.Mesh(
-      new THREE.SphereGeometry(0.062, 12, 12),
-      new THREE.MeshBasicMaterial({ color: "#FFFFFF" })
-    );
-    spark.position.set(0.055, 0.07, 0.13);
-    g.add(spark);
-    g.position.set(x, 0.28, 1.42);
-    bodyGroup.add(g);
-    eyes.push(g);
-    return g;
-  }
-  makeEye(-0.44);
-  makeEye(0.44);
+    const root = new THREE.Group();
+    root.position.set(x, 0.30, 1.38);
 
-  /* پلک: دو کرهٔ هم‌رنگ بدنه که هنگام پلک‌زدن جلو می‌آیند */
-  const lidGeo = new THREE.SphereGeometry(0.225, 20, 20, 0, Math.PI * 2, 0, Math.PI / 2);
-  const lidMat = new THREE.MeshPhysicalMaterial({ color: new THREE.Color("#4F46E5"), roughness: 0.2 });
-  const lids = [];
-  [-0.44, 0.44].forEach(function (x) {
-    const lid = new THREE.Mesh(lidGeo, lidMat);
-    lid.position.set(x, 0.28, 1.44);
-    lid.rotation.x = -Math.PI / 2;
-    lid.scale.set(1, 1, 1);
-    lid.visible = false;
-    bodyGroup.add(lid);
-    lids.push(lid);
+    const ball = new THREE.Mesh(eyeGeo, eyeMat);
+    ball.scale.set(1, 1.16, 0.55);
+    root.add(ball);
+
+    /* گروه نگاه: عنبیه + مردمک با هم حرکت می‌کنند */
+    const gaze = new THREE.Group();
+    const iris = new THREE.Mesh(irisGeo, irisMat);
+    iris.position.z = 0.115;
+    iris.scale.set(1, 1, 0.3);
+    gaze.add(iris);
+    const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+    pupil.position.z = 0.14;
+    pupil.scale.set(1, 1, 0.3);
+    gaze.add(pupil);
+    root.add(gaze);
+
+    const spark = new THREE.Mesh(sparkGeo, sparkMat);
+    spark.position.set(0.07, 0.085, 0.17);
+    root.add(spark);
+    const spark2 = new THREE.Mesh(sparkGeo2, sparkMat);
+    spark2.position.set(-0.065, -0.055, 0.17);
+    root.add(spark2);
+
+    bodyGroup.add(root);
+    eyes.push({ root: root, gaze: gaze, baseX: x });
+    return root;
+  }
+  makeEye(-0.46);
+  makeEye(0.46);
+
+  /* --- ابروها: دو نوار گرد که با حالت، بالا می‌روند یا کج می‌شوند --- */
+  const browGeo = new THREE.SphereGeometry(0.15, 16, 16);
+  const brows = [];
+  [-0.46, 0.46].forEach(function (x) {
+    const brow = new THREE.Mesh(browGeo, inkMat);
+    brow.position.set(x, 0.70, 1.30);
+    brow.scale.set(1.25, 0.24, 0.35);
+    bodyGroup.add(brow);
+    brows.push({ mesh: brow, baseX: x, side: x < 0 ? -1 : 1 });
   });
 
-  /* --- لبخند: قوس کروی نازک --- */
+  /* --- دهان: سه حالت (لبخند / دایرهٔ صوتی / خط صاف) --- */
   const smile = new THREE.Mesh(
     new THREE.TorusGeometry(0.34, 0.045, 12, 32, Math.PI * 0.75),
-    new THREE.MeshBasicMaterial({ color: "#0B1024" })
+    inkMat
   );
   smile.position.set(0, -0.38, 1.40);
   smile.rotation.z = Math.PI + Math.PI * 0.125;
   bodyGroup.add(smile);
 
-  /* --- حلقهٔ مداری + ۵ ذرهٔ نورانی --- */
+  const mouthO = new THREE.Mesh(
+    new THREE.TorusGeometry(0.12, 0.045, 12, 28),
+    inkMat
+  );
+  mouthO.position.set(0, -0.46, 1.42);
+  mouthO.visible = false;
+  bodyGroup.add(mouthO);
+
+  const mouthFlat = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2, 16, 16),
+    inkMat
+  );
+  mouthFlat.position.set(0, -0.48, 1.42);
+  mouthFlat.scale.set(1, 0.13, 0.3);
+  mouthFlat.visible = false;
+  bodyGroup.add(mouthFlat);
+
+  /* --- حلقه‌های مداری: حلقهٔ اصلی + حلقهٔ نازکِ خلاف‌جهت + ذرات با دنباله --- */
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(2.15, 0.028, 10, 96),
     new THREE.MeshBasicMaterial({ color: "#22D3EE", transparent: true, opacity: 0.65 })
@@ -142,13 +224,44 @@ function createMascot(canvas, options) {
   ring.rotation.x = Math.PI / 2.4;
   bodyGroup.add(ring);
 
+  const ring2 = new THREE.Mesh(
+    new THREE.TorusGeometry(1.95, 0.014, 8, 80),
+    new THREE.MeshBasicMaterial({ color: "#C084FC", transparent: true, opacity: 0.45 })
+  );
+  ring2.rotation.x = -Math.PI / 3.1;
+  ring2.rotation.z = 0.5;
+  bodyGroup.add(ring2);
+
+  /* حلقهٔ تپش: هنگام success از بدنه بیرون می‌جهد و محو می‌شود */
+  const burstRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.0, 0.03, 8, 64),
+    new THREE.MeshBasicMaterial({ color: "#34D399", transparent: true, opacity: 0, depthWrite: false })
+  );
+  burstRing.rotation.x = Math.PI / 2.2;
+  burstRing.visible = false;
+  bodyGroup.add(burstRing);
+
   const particleMat = new THREE.MeshBasicMaterial({ color: "#C084FC" });
+  const particleGeo = new THREE.SphereGeometry(0.075, 12, 12);
+  const trailGeo = new THREE.SphereGeometry(0.05, 10, 10);
+  /* سه سطح شفافیتِ مشترک برای دنباله‌ها: هر چه عقب‌تر، کم‌رنگ‌تر */
+  const trailMats = [0.55, 0.32, 0.14].map(function (op) {
+    return new THREE.MeshBasicMaterial({ color: "#C084FC", transparent: true, opacity: op, depthWrite: false });
+  });
   const particles = [];
   for (let i = 0; i < 5; i++) {
-    const p = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 12), particleMat.clone());
+    const p = new THREE.Mesh(particleGeo, particleMat.clone());
     p.userData.angle = (i / 5) * Math.PI * 2;
     particles.push(p);
     bodyGroup.add(p);
+    const trail = [];
+    for (let k = 0; k < 3; k++) {
+      const t = new THREE.Mesh(trailGeo, trailMats[k]);
+      t.userData.lag = (k + 1) * 0.16;
+      trail.push(t);
+      bodyGroup.add(t);
+    }
+    p.userData.trail = trail;
   }
 
   /* --- هالهٔ نور پشت بدن (sprite گرادیانی رویه‌ای) --- */
@@ -281,35 +394,88 @@ function createMascot(canvas, options) {
     bodyGroup.scale.setScalar(scale);
     bodyGroup.position.y = bounceY;
 
-    /* نگاه: دنبال نشانگر (ملایم) + چرخش آرام */
+    /* نگاه: دنبال نشانگر + پرش‌های کوتاه (saccade) وقتی نشانگر روی کاراکتر نیست */
     const lookX = THREE.MathUtils.clamp(state.pointer.x, -1, 1);
     const lookY = THREE.MathUtils.clamp(state.pointer.y, -1, 1);
-    const eyeTargetX = thinking ? 0 : lookX * 0.16;
-    const eyeTargetY = thinking ? 0.22 : -lookY * 0.12;
-    eyes.forEach(function (g, i) {
-      g.position.x += ((thinking ? (i ? 0.46 : -0.46) : (i ? 0.44 : -0.44) + eyeTargetX) - g.position.x) * 0.12;
-      g.position.y += (eyeTargetY + (i ? 0.28 : 0.28) - g.position.y) * 0.12;
-    });
-    bodyGroup.rotation.y += ((thinking ? Math.sin(t * 2.4) * 0.25 : lookX * 0.22) - bodyGroup.rotation.y) * 0.07;
-    bodyGroup.rotation.x += ((thinking ? -0.12 : lookY * 0.10 + (listening ? 0.10 : 0)) - bodyGroup.rotation.x) * 0.07;
+    const pointerNear = Math.abs(lookX) < 0.16 && Math.abs(lookY) < 0.16;
+    if (now > state.saccadeAt) {
+      state.saccadeAt = now + 900 + Math.random() * 1900;
+      state.saccX = (Math.random() - 0.5) * 0.11;
+      state.saccY = (Math.random() - 0.5) * 0.07;
+    }
+    if (state.saccX === undefined) { state.saccX = 0; state.saccY = 0; }
+    const freeLook = pointerNear && !thinking && !sleep ? 1 : 0;
+    const gazeTargetX = thinking ? 0 : lookX * 0.075 + state.saccX * freeLook;
+    const gazeTargetY = thinking ? 0.065 : -lookY * 0.06 + state.saccY * freeLook;
+    state.gazeX += (gazeTargetX - state.gazeX) * 0.16;
+    state.gazeY += (gazeTargetY - state.gazeY) * 0.16;
 
-    /* پلک‌زدن هر ۳ تا ۵ ثانیه */
-    const blinkPeriod = 3000 + (Math.abs(Math.sin(t * 0.7)) * 2000);
-    const blinking = (now % blinkPeriod) < 130 && !thinking;
-    lids.forEach(function (lid) {
-      lid.visible = blinking;
-      lid.rotation.x = blinking ? -Math.PI / 2 + 0.35 : -Math.PI / 2;
+    /* پلک‌زدن نرم هر ۳ تا ۵ ثانیه */
+    if (now > state.nextBlink) {
+      state.blinkStart = now;
+      state.nextBlink = now + 2800 + Math.random() * 2400;
+    }
+    const bt = (now - state.blinkStart) / 190;
+    state.blinkK = bt >= 0 && bt <= 1 && !thinking ? Math.sin(bt * Math.PI) : 0;
+    /* خوشحالی: چشم‌ها نیمه‌بسته و کشیده می‌شوند؛ خطا: چشم‌ها ریز می‌شوند */
+    const squint = success ? 0.35 : error ? 0.22 : 0;
+    const lid = Math.max(state.blinkK, squint);
+
+    eyes.forEach(function (e) {
+      const root = e.root;
+      const targetX = e.baseX + (thinking ? 0 : lookX * 0.05);
+      root.position.x += (targetX - root.position.x) * 0.14;
+      root.position.y += (0.30 - root.position.y) * 0.14;
+      root.scale.set(1, 1 - lid * 0.9, 1);
+      e.gaze.position.x = state.gazeX;
+      e.gaze.position.y = state.gazeY;
+    });
+    bodyGroup.rotation.y += ((thinking ? Math.sin(t * 2.4) * 0.25 : lookX * 0.24) - bodyGroup.rotation.y) * 0.07;
+    bodyGroup.rotation.x += ((thinking ? -0.12 : lookY * 0.11 + (listening ? 0.10 : 0)) - bodyGroup.rotation.x) * 0.07;
+
+    /* ابروها: بالا رفتن با تعجب/گوش‌دادن، کج شدن با خطا، افتادن در خواب */
+    const browLift = listening ? 0.075 : success ? 0.085 : thinking ? 0.03 : error ? -0.035 : sleep ? -0.07 : 0;
+    const browTilt = error ? 0.38 : thinking ? 0.14 : sleep ? 0.1 : 0;
+    brows.forEach(function (b) {
+      b.mesh.position.y += (0.70 + browLift - b.mesh.position.y) * 0.12;
+      b.mesh.rotation.z += ((b.side * browTilt) - b.mesh.rotation.z) * 0.12;
     });
 
-    /* حلقه: سرعت بر اساس حالت + تپش هاله */
+    /* دهان: لبخند / دایرهٔ صوتی / خط صاف */
+    const talking = listening || speaking;
+    const openMouth = talking || (success && Math.sin(t * 9) > 0.2);
+    smile.visible = !openMouth && !error && !sleep;
+    mouthFlat.visible = !openMouth && (error || sleep);
+    mouthO.visible = openMouth;
+    if (openMouth) {
+      const voice = listening
+        ? 0.75 + state.amplitude * 0.9
+        : 0.8 + Math.abs(Math.sin(t * 9)) * 0.55;
+      mouthO.scale.set(0.85 + voice * 0.25, 0.7 + voice * 0.7, 1);
+    }
+
+    /* حلقه‌ها: سرعت بر اساس حالت + تپش هاله */
     const ringSpeed = sleep ? 0.06 : thinking ? 1.7 : speaking ? 1.1 : listening ? 1.2 : 0.5;
     ring.rotation.z += ringSpeed * 0.02;
+    ring2.rotation.z -= ringSpeed * 0.014;
     const ringPulse = listening
       ? 0.028 + state.amplitude * 0.05
       : thinking ? 0.03 + Math.sin(t * 6) * 0.008 : 0.028;
     ring.scale.setScalar(1 + (ringPulse - 0.028) * 2);
+    ring2.scale.setScalar(1 + (ringPulse - 0.028) * 1.2);
 
-    /* ذرات مداری */
+    /* حلقهٔ تپشِ success */
+    if (success) {
+      const k = Math.max(0, Math.min(1, 1 - (state.modeUntil - now) / 1400));
+      burstRing.visible = true;
+      burstRing.scale.setScalar(1 + k * 1.9);
+      burstRing.material.opacity = 0.75 * (1 - k);
+    } else if (burstRing.visible) {
+      burstRing.visible = false;
+      burstRing.material.opacity = 0;
+    }
+
+    /* ذرات مداری + دنباله */
     const pSpeed = ringSpeed * 0.9;
     particles.forEach(function (p) {
       p.userData.angle += pSpeed * 0.02;
@@ -323,16 +489,29 @@ function createMascot(canvas, options) {
       p.position.applyAxisAngle(new THREE.Vector3(1, 0, 0), ring.rotation.x);
       p.material.color.set(thinking ? "#22D3EE" : "#C084FC");
       p.scale.setScalar(thinking ? 1.5 : 1);
+      const trail = p.userData.trail || [];
+      for (let k = 0; k < trail.length; k++) {
+        const ta = a - trail[k].userData.lag * pSpeed;
+        trail[k].position.set(
+          Math.cos(ta) * r * Math.cos(ring.rotation.x * 0),
+          Math.sin(ta) * r * 0.42,
+          Math.cos(ta) * r * 0.3 + 0.4
+        );
+        trail[k].position.applyAxisAngle(new THREE.Vector3(1, 0, 0), ring.rotation.x);
+        trail[k].scale.setScalar((thinking ? 1.3 : 1) * (1 - k * 0.22));
+      }
     });
 
     /* هاله و نورها بر اساس حالت */
     const glowScale = 6.4 + Math.sin(t * (thinking ? 4 : 1.4)) * (thinking ? 0.5 : 0.22);
     glow.scale.set(glowScale, glowScale, 1);
     glow.material.opacity = sleep ? 0.25 : thinking ? 1 : 0.85;
+    shellMat.opacity = sleep ? 0.1 : 0.2 + Math.sin(t * 1.7) * 0.07 + (listening ? state.amplitude * 0.2 : 0);
 
     const errK = error ? 1 : 0;
     keyLight.color.set(errK ? "#F87171" : "#22D3EE");
     rimLight.color.set(errK ? "#DC2643" : "#C084FC");
+    backLight.color.set(errK ? "#FCA5A5" : "#A5F3FC");
     keyLight.intensity = 22 * (sleep ? 0.4 : 1) * (1 + (speaking || listening ? Math.sin(t * 7) * 0.12 : 0));
     bodyMat.emissive.set(errK ? "#3A0B14" : "#1B1240");
 

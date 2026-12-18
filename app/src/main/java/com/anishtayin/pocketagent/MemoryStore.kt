@@ -36,18 +36,29 @@ class MemoryStore(appFilesDir: File) {
     fun add(fact: String): Boolean {
         val clean = fact.trim()
         if (clean.isBlank()) return false
+        // A single unbounded fact inflates every future system prompt, and an
+        // unbounded list lets a prompt-injected page grow the prompt forever.
+        if (clean.length > MAX_FACT_LENGTH) return false
+        if (entries.size >= MAX_FACTS) return false
         if (entries.any { it.equals(clean, ignoreCase = true) }) return false
         entries.add(clean)
         persist()
         return true
     }
 
-    /** Remove entries containing [fragment] (case-insensitive). Returns how many were removed. */
+    /** Remove entries containing [fragment] (case-insensitive). Returns how many were removed.
+     *  A very short fragment matches almost everything — "ا" or "the" would
+     *  silently wipe the whole memory — so fragments shorter than
+     *  [MIN_DELETE_FRAGMENT] are refused, and a bulk delete (more than
+     *  [MAX_BULK_DELETE] entries) is refused too and has to be done by the
+     *  user in Settings. Returns -1 when the request was refused. */
     fun removeMatching(fragment: String): Int {
         val frag = fragment.trim()
-        if (frag.isBlank()) return 0
+        if (frag.length < MIN_DELETE_FRAGMENT) return 0
+        val matches = entries.filter { it.contains(frag, ignoreCase = true) }
+        if (matches.size > MAX_BULK_DELETE) return -1
         val before = entries.size
-        entries.removeAll { it.contains(frag, ignoreCase = true) }
+        entries.removeAll(matches.toSet())
         val removed = before - entries.size
         if (removed > 0) persist()
         return removed
@@ -85,5 +96,14 @@ class MemoryStore(appFilesDir: File) {
         } catch (e: Exception) {
             // memory is best-effort
         }
+    }
+
+    companion object {
+        /** Upper bounds that keep the injected memory block (and therefore
+         *  every future system prompt) bounded. */
+        const val MAX_FACTS = 200
+        const val MAX_FACT_LENGTH = 300
+        const val MIN_DELETE_FRAGMENT = 3
+        const val MAX_BULK_DELETE = 5
     }
 }

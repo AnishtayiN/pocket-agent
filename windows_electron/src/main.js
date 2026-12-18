@@ -58,11 +58,19 @@ function settings() { return loadJson("settings.json", { agent_name: "آورا" 
    خودبه‌خود به سقف بریده و دوباره ذخیره می‌شود؛ همهٔ خواندن‌ها از این
    مسیر می‌گذرند تا هیچ‌وقت حافظهٔ بی‌سقف وارد پرامپت سیستم نشود. */
 function loadMemory() { const raw = loadJson("memory.json", []); const s = sanitizeMemoryFacts(raw); if (s.changed) saveJson("memory.json", s.facts); return s.facts; }
-ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", autoSpeak: s.auto_speak === true, apiKey: s.api_key || "", toolLabels: loadStrings().toolLabels, memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
+/* کلید API هرگز به رندرر فرستاده نمی‌شود (سخت‌سازی): رندرر فقط می‌فهمد که
+   کلیدی ذخیره شده است یا نه. اگر متن مدل somehow به اجرای JS در رندرر
+   برسد، دیگر نمی‌تواند کلید را بخواند و با openExternal بفرستد بیرون. */
+ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", autoSpeak: s.auto_speak === true, hasApiKey: typeof s.api_key === "string" && s.api_key.trim().length > 0, toolLabels: loadStrings().toolLabels, memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
+/* سقف طول پیام کاربر: بدون آن، یک متن چندصد مگابایتی history.json را باد
+   می‌کند و هر درخواست بعدی را کند/گران می‌کند. */
+const MAX_USER_MESSAGE_CHARS = 100000;
 ipcMain.handle("send", async function (ev, text) {
   guardIpc(ev);
   if (running) return { ok: false, reason: "busy" }; running = true; stopFlag = false;
-  const history = loadJson("history.json", []), s = settings(); history.push({ role: "user", content: String(text || "") }); const started = Date.now();
+  const userText = String(text || "");
+  if (userText.length > MAX_USER_MESSAGE_CHARS) { running = false; return { ok: false, reason: "پیام بیش از اندازه بلند است (حداکثر ۱۰۰٬۰۰۰ نویسه)" }; }
+  const history = loadJson("history.json", []), s = settings(); history.push({ role: "user", content: userText }); const started = Date.now();
   try {
     agent = new Agent(s, loadMemory(), { pythonGate: pythonGate, openPath: function (p) { return shell.openPath(p); } }); sendEvent("busy", true);
     const result = await agent.run(history, function (kind, payload) { if (["delta", "reason", "tool", "tool_done"].includes(kind)) sendEvent(kind, payload); }, function () { return stopFlag; });

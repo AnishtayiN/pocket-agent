@@ -295,7 +295,7 @@ private fun parseInline(text: String): AnnotatedString {
                     }
                     if (closeBracket > i && closeParen > closeBracket) {
                         val label = text.substring(i + 1, closeBracket)
-                        val url = text.substring(closeBracket + 2, closeParen)
+                        val url = text.substring(closeBracket + 2, closeParen).trim()
                         val start = length
                         withStyle(
                             SpanStyle(
@@ -305,7 +305,17 @@ private fun parseInline(text: String): AnnotatedString {
                         ) {
                             append(label)
                         }
-                        addLink(LinkAnnotation.Url(url, linkStyles), start, length)
+                        // Only http/https/mailto may become a tappable link.
+                        // A model-written `intent:`, `sms:`, `tel:` or
+                        // `content:` link would otherwise launch an arbitrary
+                        // activity on tap; the label still renders, just
+                        // without a link.
+                        val safe = url.startsWith("http://", ignoreCase = true) ||
+                            url.startsWith("https://", ignoreCase = true) ||
+                            url.startsWith("mailto:", ignoreCase = true)
+                        if (safe) {
+                            addLink(LinkAnnotation.Url(url, linkStyles), start, length)
+                        }
                         i = closeParen + 1
                     } else {
                         append('[')

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowInsetsControllerCompat
 import com.anishtayin.pocketagent.AgentViewModel
 import com.anishtayin.pocketagent.ui.components.AmbientField
+import com.anishtayin.pocketagent.ui.components.PythonConfirmDialog
 import com.anishtayin.pocketagent.ui.components.VoiceOverlay
 import com.anishtayin.pocketagent.ui.theme.DarkPalette
 import com.anishtayin.pocketagent.ui.theme.LightPalette
@@ -85,6 +86,11 @@ fun AgentApp(viewModel: AgentViewModel) {
                                 }
                             }
                         )
+                    }
+                    // run_python gate: no model-written code runs unapproved
+                    val pendingPython by viewModel.pendingPython
+                    pendingPython?.let { req ->
+                        PythonConfirmDialog(req) { allowed -> req.respond(allowed) }
                     }
                 }
             }

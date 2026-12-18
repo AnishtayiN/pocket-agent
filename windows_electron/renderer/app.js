@@ -16,7 +16,7 @@ const state = {
   busy: false,
   focused: true,
   autoSpeak: false,
-  apiKey: "", // کلید API خود کاربر (Finding 39)؛ خالی = حالت رایگان بدون کلید
+  hasApiKey: false, // آیا کلید API کاربر ذخیره شده است (Finding 39)؛ خودِ کلید هرگز به رندرر نمی‌آید
   streaming: false,
   streamBuf: "",
   streamReason: "",
@@ -919,23 +919,30 @@ function openSettingsDialog() {
     /* کلید API خود کاربر (Finding 39): فیلد رمز؛ با تغییر، همان‌جا در
        settings.json ذخیره می‌شود (عین چک‌باکس autoSpeak) و از پیام بعدی
        روی درخواست‌های سرویس اصلی فرستاده می‌شود — بدون راه‌اندازی دوباره.
-       کلید هیچ‌جای دیگری در UI نشان داده نمی‌شود. */
+       خودِ کلید هرگز از فرایند اصلی به رندرر برنمی‌گردد، پس فیلد خالی
+       شروع می‌شود و فقط نشان می‌دهد که کلیدی ذخیره شده است یا نه؛ برای
+       عوض‌کردن، کلید تازه را بنویس و برای پاک‌کردن، فیلد را خالی بگذار. */
     const keyLabel = document.createElement("div");
     keyLabel.textContent = "کلید API خودت";
     body.appendChild(keyLabel);
     const keyInput = document.createElement("input");
     keyInput.type = "password";
     keyInput.id = "api-key-input";
-    keyInput.value = state.apiKey;
-    keyInput.placeholder = "خالی = حالت رایگان بدون کلید";
+    keyInput.value = "";
+    keyInput.autocomplete = "off";
+    keyInput.placeholder = state.hasApiKey
+      ? "کلید ذخیره شده است — برای عوض‌کردن، کلید تازه بنویس"
+      : "خالی = حالت رایگان بدون کلید";
     keyInput.addEventListener("change", async function () {
-      state.apiKey = keyInput.value.trim();
-      await window.aura.setApiKey(keyInput.value);
+      const value = keyInput.value.trim();
+      await window.aura.setApiKey(value);
+      state.hasApiKey = value.length > 0;
+      keyInput.value = "";
     });
     body.appendChild(keyInput);
     const keyHint = document.createElement("div");
     keyHint.className = "hint";
-    keyHint.textContent = "خالی = حالت رایگان بدون کلید؛ کلید فقط روی همین کامپیوتر ذخیره می‌شود";
+    keyHint.textContent = "خالی = حالت رایگان بدون کلید؛ کلید فقط روی همین کامپیوتر ذخیره می‌شود و هرگز به رابط کاربری برگردانده نمی‌شود";
     body.appendChild(keyHint);
   });
 }
@@ -1038,7 +1045,7 @@ async function boot() {
   state.version = data.version;
   state.agentName = data.agentName;
   state.autoSpeak = data.autoSpeak === true;
-  state.apiKey = data.apiKey || "";
+  state.hasApiKey = data.hasApiKey === true;
   TOOL_LABELS = data.toolLabels || {};
   $("agent-title").textContent = state.agentName;
   $("status-right").textContent = "آورا v" + data.version + " — داده‌ها در %APPDATA%\\Aura";
