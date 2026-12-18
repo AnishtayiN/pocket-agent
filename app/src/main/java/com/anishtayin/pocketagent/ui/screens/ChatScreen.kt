@@ -85,6 +85,7 @@ import com.anishtayin.pocketagent.ui.components.StreamingBubble
 import com.anishtayin.pocketagent.ui.components.ThinkingBubble
 import com.anishtayin.pocketagent.ui.theme.LocalPalette
 import com.anishtayin.pocketagent.ui.theme.OrbMode
+import com.anishtayin.pocketagent.ui.theme.rotatingAuroraBrush
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -457,11 +458,18 @@ private fun HeaderBar(
                     )
                 }
             } else {
+                // idle: the hairline is still alive — a slow aurora drift
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
-                        .background(p.hairline)
+                        .background(
+                            rotatingAuroraBrush(
+                                listOf(p.accent1, p.accent2, p.accent3),
+                                periodMillis = 9000,
+                                alpha = 0.35f
+                            )
+                        )
                 )
             }
     }

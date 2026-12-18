@@ -639,3 +639,95 @@ body.unfocused .aurora-wash, body.unfocused .orb { animation-play-state: paused;
 @media (prefers-reduced-motion: reduce) {
   .atmosphere::after, .welcome h2, .send-btn::after { animation: none !important; }
 }
+
+/* ------------------------------------------------------------
+   v9.8.0 — «سحابی»: روبان‌های شفق قطبی، شهاب گذری، شناوری
+   ماسکات و حاشیهٔ شفقی چرخان کامپوزر (همتا با اندروید)
+   ------------------------------------------------------------ */
+
+/* روبان‌های شفق: دو نوار نورانی مورب که آرام در آسمان بالا می‌خزند */
+.aurora-ribbon {
+  position: absolute; left: -25%; right: -25%; height: 26vh;
+  pointer-events: none; filter: blur(34px); opacity: 0.75;
+  will-change: transform;
+}
+.ribbon-1 {
+  top: 4vh;
+  background: linear-gradient(100deg,
+    transparent 0%, rgba(34, 211, 238, 0.13) 22%,
+    rgba(129, 140, 248, 0.15) 50%, rgba(34, 211, 238, 0.10) 76%, transparent 100%);
+  transform: skewY(-4deg);
+  animation: ribbon-flow-1 21s ease-in-out infinite alternate;
+}
+.ribbon-2 {
+  top: 16vh;
+  background: linear-gradient(80deg,
+    transparent 0%, rgba(192, 132, 252, 0.12) 30%,
+    rgba(129, 140, 248, 0.10) 62%, transparent 100%);
+  transform: skewY(3deg);
+  animation: ribbon-flow-2 29s ease-in-out infinite alternate;
+}
+@keyframes ribbon-flow-1 {
+  from { transform: skewY(-4deg) translateX(-6%) scaleY(1); }
+  to   { transform: skewY(-2deg) translateX(6%) scaleY(1.25); }
+}
+@keyframes ribbon-flow-2 {
+  from { transform: skewY(3deg) translateX(5%) scaleY(1.15); }
+  to   { transform: skewY(1deg) translateX(-5%) scaleY(0.9); }
+}
+
+/* شهاب گذری: هر ~۱۱ ثانیه یک خط نور از گوشهٔ آسمان رد می‌شود */
+.meteor {
+  position: absolute; top: 7%; right: 10%;
+  width: 170px; height: 2px; border-radius: 2px;
+  background: linear-gradient(270deg, rgba(255, 255, 255, 0.9), rgba(129, 140, 248, 0.4) 45%, transparent);
+  transform: rotate(19deg);
+  opacity: 0; pointer-events: none;
+  animation: meteor-pass 11s linear infinite;
+}
+@keyframes meteor-pass {
+  0%   { opacity: 0; transform: rotate(19deg) translateX(0); }
+  1.5% { opacity: 0.9; }
+  11%  { opacity: 0; transform: rotate(19deg) translateX(-46vw); }
+  100% { opacity: 0; transform: rotate(19deg) translateX(-46vw); }
+}
+
+/* ماسکات خوش‌آمد واقعاً شناور می‌شود (همتا با باب عمودی اندروید) */
+.mascot-hero { animation: hero-float 6s ease-in-out infinite; }
+@keyframes hero-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-9px); }
+}
+
+/* حاشیهٔ شفقی کامپوزر حالا می‌چرخد — گرادیان جاری به‌جای ثابت */
+.composer::before {
+  background: linear-gradient(135deg,
+    rgba(34,211,238,0.6), rgba(129,140,248,0.5), rgba(192,132,252,0.6),
+    rgba(34,211,238,0.6));
+  background-size: 300% 300%;
+}
+.composer.focused::before { animation: composer-aurora 5s linear infinite; }
+@keyframes composer-aurora {
+  from { background-position: 0% 50%; }
+  to   { background-position: 300% 50%; }
+}
+
+/* چیپ‌های پیشنهاد: هالهٔ شفقی هنگام هاور */
+.chip:hover {
+  box-shadow: 0 6px 20px rgba(1, 3, 10, 0.4), 0 0 18px rgba(129, 140, 248, 0.25);
+}
+
+/* حباب کاربر: هالهٔ بنفش نرم دور کادر (همتا با سایهٔ رنگی اندروید) */
+.bubble-user {
+  box-shadow: 0 10px 30px rgba(38, 33, 82, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 0 26px rgba(192, 132, 252, 0.12);
+}
+
+/* بی‌فوکوسی و کاهش حرکت: لایه‌های تازه هم متوقف می‌شوند */
+body.unfocused .aurora-ribbon, body.unfocused .meteor,
+body.unfocused .mascot-hero { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .aurora-ribbon, .meteor, .mascot-hero, .composer.focused::before { animation: none !important; }
+  .meteor { opacity: 0 !important; }
+}

@@ -221,6 +221,13 @@ internal fun AuraOrb(
 
     val pulsing = eff == OrbMode.Listening || eff == OrbMode.Speaking
     val thinking = eff == OrbMode.Thinking
+    // the body really floats now: a gentle vertical bob riding the breath
+    // phase, calmer while busy so it never reads as jitter
+    val floatAmp = when (eff) {
+        OrbMode.Idle -> 3f
+        OrbMode.Sleep -> 1.5f
+        else -> 1f
+    }
     val haloColor = when (eff) {
         OrbMode.Error -> p.danger
         OrbMode.Sleep -> p.accent2.copy(alpha = 0.35f)
@@ -235,7 +242,8 @@ internal fun AuraOrb(
             .graphicsLayer {
                 scaleX = bounce.value
                 scaleY = bounce.value
-                translationY = -(bounce.value - 1f) * 30.dp.toPx()
+                translationY = -(bounce.value - 1f) * 30.dp.toPx() +
+                    sin(breath) * floatAmp.dp.toPx()
                 rotationX = tilt * 7f
                 rotationY = tilt * 11f
                 cameraDistance = 20 * density

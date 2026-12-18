@@ -308,12 +308,12 @@ internal fun MessageRow(
                         modifier = Modifier
                             .widthIn(max = 300.dp)
                             .shadow(
-                                10.dp, RoundedCornerShape(20.dp),
-                                spotColor = p.accent3.copy(alpha = 0.35f)
+                                12.dp, RoundedCornerShape(20.dp),
+                                spotColor = p.accent3.copy(alpha = 0.45f)
                             )
                             .clip(RoundedCornerShape(20.dp))
                             .background(
-                                Brush.verticalGradient(listOf(p.userBubble, p.userBubble2))
+                                Brush.linearGradient(listOf(p.userBubble, p.userBubble2))
                             )
                             .border(
                                 1.dp,

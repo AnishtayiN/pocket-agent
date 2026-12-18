@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,11 +63,14 @@ import com.anishtayin.pocketagent.ui.theme.LocalPalette
 import com.anishtayin.pocketagent.ui.theme.OrbMode
 import com.anishtayin.pocketagent.ui.theme.bouncyPress
 import com.anishtayin.pocketagent.ui.theme.depthPanel
+import com.anishtayin.pocketagent.ui.theme.flowingTextBrush
+import com.anishtayin.pocketagent.ui.theme.rotatingAuroraBrush
+import com.anishtayin.pocketagent.ui.theme.shimmerSweep
 import kotlin.math.sin
 
 
 private data class Suggestion(val text: String, val icon: ImageVector)
-private data class Feature(val title: String, val subtitle: String, val icon: ImageVector)
+private data class Feature(val title: String, val subtitle: String, val icon: ImageVector, val tint: Int)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,10 +78,24 @@ internal fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier
     val p = LocalPalette.current
     val name by viewModel.agentName
     val features = listOf(
-        Feature("تحقیق عمیق وب", "جستجو، مطالعه و بازبینی با منبع", Icons.Filled.Public),
-        Feature("پایتون روی گوشی", "کد می‌نویسم، اجرا و دیباگ می‌کنم", Icons.Filled.Code),
-        Feature("کنترل واقعی گوشی", "آلارم، چراغ‌قوه، تقویم، آب‌وهوا", Icons.Filled.Bolt),
-        Feature("صدای دوطرفه", "با میکروفون بگو، با صدا بشنو", Icons.Filled.GraphicEq)
+        Feature("تحقیق عمیق وب", "جستجو، مطالعه و بازبینی با منبع", Icons.Filled.Public, 0),
+        Feature("پایتون روی گوشی", "کد می‌نویسم، اجرا و دیباگ می‌کنم", Icons.Filled.Code, 1),
+        Feature("کنترل واقعی گوشی", "آلارم، چراغ‌قوه، تقویم، آب‌وهوا", Icons.Filled.Bolt, 2),
+        Feature("صدای دوطرفه", "با میکروفون بگو، با صدا بشنو", Icons.Filled.GraphicEq, 3)
+    )
+    // each feature gets its own slice of the aurora so the four cards read
+    // as a family, not four clones
+    val featureGradients = listOf(
+        listOf(p.accent1, p.accent2),
+        listOf(p.accent3, p.accent2),
+        listOf(p.accent2, p.accent1),
+        listOf(p.accent1, p.accent3)
+    )
+    // one shared rotating hairline feeds every suggestion chip
+    val chipAurora = rotatingAuroraBrush(
+        listOf(p.accent1, p.accent2, p.accent3),
+        periodMillis = 7000,
+        alpha = 0.45f
     )
     val suggestions = listOf(
         Suggestion("شارژ گوشیم چنده؟", Icons.Filled.BatteryFull),
@@ -119,7 +137,9 @@ internal fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier
         }
         Text(
             text = "$greeting من $name‌ام",
-            style = MaterialTheme.typography.headlineLarge.merge(TextStyle(brush = p.accent)),
+            style = MaterialTheme.typography.headlineLarge.merge(
+                TextStyle(brush = flowingTextBrush(listOf(p.accent1, p.accent2, p.accent3)))
+            ),
             fontWeight = FontWeight.ExtraBold
         )
         Spacer(Modifier.height(10.dp))
@@ -151,6 +171,8 @@ internal fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier
             features.chunked(2).forEachIndexed { rowIndex, rowFeatures ->
                 Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     rowFeatures.forEachIndexed { colIndex, f ->
+                        val cardIndex = rowIndex * 2 + colIndex
+                        val gradient = featureGradients[f.tint]
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -160,20 +182,29 @@ internal fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier
                                     rotationY = orbTilt * 4f * (if (colIndex == 0) 1f else -1f)
                                     cameraDistance = 20 * density
                                 }
+                                .shadow(
+                                    8.dp, RoundedCornerShape(16.dp),
+                                    spotColor = gradient.first().copy(alpha = 0.35f)
+                                )
                                 .depthPanel(
                                     Depth.Card, RoundedCornerShape(16.dp),
-                                    p.surface, listOf(p.accent1, p.accent3),
-                                    borderAlpha = 0.4f
+                                    p.glass, gradient,
+                                    borderAlpha = 0.45f
                                 )
+                                .shimmerSweep(periodMillis = 5200 + cardIndex * 900)
                                 .padding(12.dp)
                         ) {
-                            EnterAnimated(delayMillis = 60 * (rowIndex * 2 + colIndex)) {
+                            EnterAnimated(delayMillis = 60 * cardIndex) {
                                 Column {
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
+                                    .shadow(
+                                        6.dp, RoundedCornerShape(9.dp),
+                                        spotColor = gradient.first().copy(alpha = 0.6f)
+                                    )
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(p.accent),
+                                    .background(Brush.linearGradient(gradient)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(f.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
@@ -201,8 +232,8 @@ internal fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier
                         .bouncyPress(chipInteraction)
                         .shadow(4.dp, RoundedCornerShape(50), spotColor = p.accent3.copy(alpha = 0.3f))
                         .clip(RoundedCornerShape(50))
-                        .background(p.surface)
-                        .border(1.dp, p.hairline, RoundedCornerShape(50))
+                        .background(p.glass)
+                        .border(1.dp, chipAurora, RoundedCornerShape(50))
                         .clickable(
                             interactionSource = chipInteraction,
                             indication = null

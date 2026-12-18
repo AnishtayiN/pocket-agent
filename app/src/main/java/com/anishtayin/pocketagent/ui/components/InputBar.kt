@@ -68,6 +68,8 @@ import androidx.core.content.FileProvider
 import com.anishtayin.pocketagent.AgentViewModel
 import com.anishtayin.pocketagent.ui.theme.LocalPalette
 import com.anishtayin.pocketagent.ui.theme.bouncyPress
+import com.anishtayin.pocketagent.ui.theme.rotatingAuroraBrush
+import com.anishtayin.pocketagent.ui.theme.shimmerSweep
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -168,6 +170,11 @@ internal fun InputBar(viewModel: AgentViewModel) {
     // the composer glows when the text field has focus (like the Android one)
     var composerFocused by remember { mutableStateOf(false) }
     val sendInteraction = remember { MutableInteractionSource() }
+    // the aurora hairline slowly rotates while the composer is active
+    val composerAurora = rotatingAuroraBrush(
+        listOf(p.accent1, p.accent2, p.accent3),
+        periodMillis = 5000
+    )
 
     Box(
         modifier = Modifier
@@ -184,9 +191,7 @@ internal fun InputBar(viewModel: AgentViewModel) {
                 width = if (listening || busy || input.isNotBlank() || composerFocused) 1.5.dp else 1.dp,
                 brush = when {
                     listening -> Brush.linearGradient(listOf(p.danger, p.danger))
-                    busy || input.isNotBlank() || composerFocused -> Brush.linearGradient(
-                        listOf(p.accent1, p.accent2, p.accent3)
-                    )
+                    busy || input.isNotBlank() || composerFocused -> composerAurora
                     else -> Brush.linearGradient(listOf(p.hairline, p.hairline))
                 },
                 shape = RoundedCornerShape(28.dp)
@@ -296,6 +301,11 @@ internal fun InputBar(viewModel: AgentViewModel) {
                             input.isNotBlank() -> p.accent
                             else -> Brush.linearGradient(listOf(p.sendDisabled, p.sendDisabled))
                         }
+                    )
+                    .shimmerSweep(
+                        enabled = input.isNotBlank() && !busy,
+                        periodMillis = 3200,
+                        peakAlpha = 0.35f
                     ),
                 contentAlignment = Alignment.Center
             ) {
