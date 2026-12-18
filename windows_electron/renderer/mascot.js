@@ -68,7 +68,8 @@ function createMascot(canvas, options) {
   const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 60);
   camera.position.set(0, 0, 7.2);
 
-  /* --- بدنه: کرهٔ براق با گرادیان شفقی --- */
+  /* --- NOVA v9.10: بچه‌گربهٔ کیهانی — سر با گوش‌ها، بدن کوچک + پنجه‌ها،
+     دم نورانی با ستارهٔ نوک، و چهرهٔ ستاره‌چشم. همان ۷ حالت واقعی. --- */
   const bodyGroup = new THREE.Group();
   scene.add(bodyGroup);
 
@@ -81,11 +82,12 @@ function createMascot(canvas, options) {
     emissive: new THREE.Color("#1B1240"),
     emissiveIntensity: 0.6,
   });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(1.55, 64, 64), bodyMat);
+  /* سر */
+  const body = new THREE.Mesh(new THREE.SphereGeometry(1.05, 64, 64), bodyMat);
+  body.position.set(0, 0.35, 0);
   bodyGroup.add(body);
 
-  /* پوستهٔ Fresnel: کره‌ای کمی بزرگ‌تر که از پشت دیده می‌شود و لبهٔ بدنه را
-     روشن می‌کند — همان «هالهٔ دورِ شیشه» که بدنه را از پس‌زمینه جدا می‌کند. */
+  /* پوستهٔ Fresnel دور سر */
   const shellMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color("#7DD3FC"),
     transparent: true,
@@ -93,8 +95,57 @@ function createMascot(canvas, options) {
     depthWrite: false,
     side: THREE.BackSide !== undefined ? THREE.BackSide : 1,
   });
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(1.72, 48, 48), shellMat);
+  const shell = new THREE.Mesh(new THREE.SphereGeometry(1.16, 48, 48), shellMat);
+  shell.position.set(0, 0.35, 0);
   bodyGroup.add(shell);
+
+  /* بدن کوچک + پنجه‌ها */
+  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.58, 40, 40), bodyMat);
+  torso.position.set(0, -0.85, -0.05);
+  torso.scale.set(1, 0.9, 0.95);
+  bodyGroup.add(torso);
+  const pawMat = new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color("#818CF8"), roughness: 0.2, clearcoat: 0.8,
+  });
+  [-0.26, 0.26].forEach(function (x) {
+    const paw = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 20), pawMat);
+    paw.position.set(x, -1.28, 0.28);
+    bodyGroup.add(paw);
+  });
+
+  /* گوش‌ها: مخروط‌های براق با داخل صورتی — با حالت بالا می‌روند/می‌افتند */
+  const earMat = bodyMat;
+  const innerEarMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#F9A8D4") });
+  const ears = [];
+  [-1, 1].forEach(function (s) {
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.78, 24), earMat);
+    ear.position.set(s * 0.62, 1.32, 0);
+    ear.rotation.z = -s * 0.28;
+    bodyGroup.add(ear);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.44, 16), innerEarMat);
+    inner.position.set(s * 0.58, 1.26, 0.20);
+    inner.rotation.z = -s * 0.28;
+    bodyGroup.add(inner);
+    ears.push({ mesh: ear, inner: inner, side: s, baseZ: -s * 0.28 });
+  });
+
+  /* دم: زنجیرهٔ کره‌های باریک‌شونده + ستارهٔ نوک؛ در tick تاب می‌خورد */
+  const tailGroup = new THREE.Group();
+  tailGroup.position.set(0.45, -1.0, -0.2);
+  bodyGroup.add(tailGroup);
+  const tailSegs = [];
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(0.14 - 0.095 * t, 14, 14), bodyMat);
+    /* خم به‌سمت بالا-راست، عین دم گربه */
+    seg.position.set(
+      0.55 * t + 0.45 * t * t,
+      0.25 * t + 1.15 * t * t,
+      -0.15 * t
+    );
+    tailGroup.add(seg);
+    tailSegs.push(seg);
+  }
 
   /* گرادیان شفقی با نورهای رنگی (فیروزه‌ای از چپ، بنفش از راست) */
   const keyLight = new THREE.PointLight(new THREE.Color("#22D3EE"), 22, 30);
@@ -109,20 +160,20 @@ function createMascot(canvas, options) {
   scene.add(backLight);
   scene.add(new THREE.AmbientLight(new THREE.Color("#8899CC"), 0.5));
 
-  /* هایلایت specular (برق شیشه‌ای بالا-چپ) */
+  /* هایلایت specular روی سر (برق شیشه‌ای بالا-چپ) */
   const highlight = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 24, 24),
+    new THREE.SphereGeometry(0.22, 24, 24),
     new THREE.MeshBasicMaterial({ color: "#EAF6FF", transparent: true, opacity: 0.85 })
   );
-  highlight.position.set(-0.52, 0.82, 1.28);
+  highlight.position.set(-0.38, 1.0, 0.85);
   highlight.scale.set(1, 0.62, 0.55);
   bodyGroup.add(highlight);
-  /* هایلایت دوم، کوچک‌تر — دو نقطهٔ برق، شیشه را واقعی‌تر می‌کند */
+  /* هایلایت دوم، کوچک‌تر */
   const highlight2 = new THREE.Mesh(
-    new THREE.SphereGeometry(0.11, 16, 16),
+    new THREE.SphereGeometry(0.07, 16, 16),
     new THREE.MeshBasicMaterial({ color: "#FFFFFF", transparent: true, opacity: 0.55 })
   );
-  highlight2.position.set(-0.92, 0.36, 1.22);
+  highlight2.position.set(-0.62, 0.62, 0.80);
   highlight2.scale.set(1, 0.7, 0.5);
   bodyGroup.add(highlight2);
 
@@ -165,6 +216,20 @@ function createMascot(canvas, options) {
   }
   const starTex = makeStarTexture();
 
+  /* ستارهٔ نوک دم + ستارهٔ پیشانی — امضای نوا */
+  const tailStar = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: starTex, transparent: true, opacity: 0.95, depthWrite: false,
+  }));
+  tailStar.scale.set(0.34, 0.34, 1);
+  tailStar.position.set(1.02, 1.42, -0.15);
+  tailGroup.add(tailStar);
+  const foreheadStar = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: starTex, transparent: true, opacity: 0.85, depthWrite: false,
+  }));
+  foreheadStar.scale.set(0.17, 0.17, 1);
+  foreheadStar.position.set(0, 0.98, 0.95);
+  bodyGroup.add(foreheadStar);
+
   /* گونه‌های گل‌گون: هالهٔ صورتی نرم روی گونه‌ها */
   function makeBlushTexture() {
     const size = 64;
@@ -179,19 +244,19 @@ function createMascot(canvas, options) {
     return new THREE.CanvasTexture(cv);
   }
   const blushTex = makeBlushTexture();
-  [-0.78, 0.78].forEach(function (x) {
+  [-0.72, 0.72].forEach(function (x) {
     const blush = new THREE.Sprite(new THREE.SpriteMaterial({
       map: blushTex, transparent: true, opacity: 0.85, depthWrite: false,
     }));
     blush.scale.set(0.5, 0.32, 1);
-    blush.position.set(x, -0.12, 1.30);
+    blush.position.set(x, 0.10, 0.80);
     bodyGroup.add(blush);
   });
 
   const eyes = [];
   function makeEye(x) {
     const root = new THREE.Group();
-    root.position.set(x, 0.30, 1.38);
+    root.position.set(x, 0.42, 0.92);
 
     const ball = new THREE.Mesh(eyeGeo, eyeMat);
     ball.scale.set(0.86, 1.24, 0.55);
@@ -227,15 +292,15 @@ function createMascot(canvas, options) {
     eyes.push({ root: root, gaze: gaze, baseX: x });
     return root;
   }
-  makeEye(-0.46);
-  makeEye(0.46);
+  makeEye(-0.42);
+  makeEye(0.42);
 
   /* --- ابروها: دو نوار گرد که با حالت، بالا می‌روند یا کج می‌شوند --- */
   const browGeo = new THREE.SphereGeometry(0.15, 16, 16);
   const brows = [];
-  [-0.46, 0.46].forEach(function (x) {
+  [-0.42, 0.42].forEach(function (x) {
     const brow = new THREE.Mesh(browGeo, inkMat);
-    brow.position.set(x, 0.70, 1.30);
+    brow.position.set(x, 0.86, 0.92);
     brow.scale.set(1.25, 0.24, 0.35);
     bodyGroup.add(brow);
     brows.push({ mesh: brow, baseX: x, side: x < 0 ? -1 : 1 });
@@ -243,37 +308,40 @@ function createMascot(canvas, options) {
 
   /* --- دهان v9.9: لبخند / دایرهٔ صوتی با زبان / خط صاف + لبخند باز شادی --- */
   const tongueMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#F472B6") });
-  const smile = new THREE.Mesh(
-    new THREE.TorusGeometry(0.34, 0.045, 12, 32, Math.PI * 0.75),
-    inkMat
-  );
-  smile.position.set(0, -0.38, 1.40);
-  smile.rotation.z = Math.PI + Math.PI * 0.125;
+  /* لبخند ω گربه‌ای: دو کمان کوچک کنار هم */
+  const smile = new THREE.Group();
+  [-0.09, 0.09].forEach(function (x) {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.026, 10, 20, Math.PI * 0.85), inkMat);
+    arc.position.set(x, 0, 0);
+    arc.rotation.z = Math.PI + Math.PI * 0.075;
+    smile.add(arc);
+  });
+  smile.position.set(0, -0.02, 1.02);
   bodyGroup.add(smile);
 
   const mouthO = new THREE.Mesh(
     new THREE.TorusGeometry(0.12, 0.045, 12, 28),
     inkMat
   );
-  mouthO.position.set(0, -0.46, 1.42);
+  mouthO.position.set(0, -0.08, 1.03);
   mouthO.visible = false;
   bodyGroup.add(mouthO);
 
   /* زبانِ کوچک داخل دایرهٔ صوتی */
   const tongueO = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), tongueMat);
-  tongueO.position.set(0, -0.50, 1.43);
+  tongueO.position.set(0, -0.12, 1.04);
   tongueO.scale.set(1, 0.7, 0.4);
   tongueO.visible = false;
   bodyGroup.add(tongueO);
 
   /* لبخند باز شادی (success): نیم‌بیضی تیره + زبان صورتی */
   const openSmile = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 20), inkMat);
-  openSmile.position.set(0, -0.44, 1.41);
+  openSmile.position.set(0, -0.04, 1.02);
   openSmile.scale.set(1, 0.62, 0.3);
   openSmile.visible = false;
   bodyGroup.add(openSmile);
   const tongueSmile = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), tongueMat);
-  tongueSmile.position.set(0, -0.50, 1.44);
+  tongueSmile.position.set(0, -0.10, 1.05);
   tongueSmile.scale.set(1, 0.55, 0.3);
   tongueSmile.visible = false;
   bodyGroup.add(tongueSmile);
@@ -282,7 +350,7 @@ function createMascot(canvas, options) {
     new THREE.SphereGeometry(0.2, 16, 16),
     inkMat
   );
-  mouthFlat.position.set(0, -0.48, 1.42);
+  mouthFlat.position.set(0, -0.08, 1.03);
   mouthFlat.scale.set(1, 0.13, 0.3);
   mouthFlat.visible = false;
   bodyGroup.add(mouthFlat);
@@ -496,7 +564,7 @@ function createMascot(canvas, options) {
       const root = e.root;
       const targetX = e.baseX + (thinking ? 0 : lookX * 0.05);
       root.position.x += (targetX - root.position.x) * 0.14;
-      root.position.y += (0.30 - root.position.y) * 0.14;
+      root.position.y += (0.42 - root.position.y) * 0.14;
       root.scale.set(1, 1 - lid * 0.9, 1);
       e.gaze.position.x = state.gazeX;
       e.gaze.position.y = state.gazeY;
@@ -508,9 +576,19 @@ function createMascot(canvas, options) {
     const browLift = listening ? 0.075 : success ? 0.085 : thinking ? 0.03 : error ? -0.035 : sleep ? -0.07 : 0;
     const browTilt = error ? 0.38 : thinking ? 0.14 : sleep ? 0.1 : 0;
     brows.forEach(function (b) {
-      b.mesh.position.y += (0.70 + browLift - b.mesh.position.y) * 0.12;
+      b.mesh.position.y += (0.86 + browLift - b.mesh.position.y) * 0.12;
       b.mesh.rotation.z += ((b.side * browTilt) - b.mesh.rotation.z) * 0.12;
     });
+
+    /* گوش‌ها: سیخ هنگام شنیدن/شادی، افتاده هنگام خطا/خواب */
+    const earPerk = listening ? -0.16 : success ? -0.12 : error ? 0.42 : sleep ? 0.52 : thinking ? 0.08 : 0;
+    ears.forEach(function (e) {
+      const target = e.baseZ + e.side * earPerk;
+      e.mesh.rotation.z += (target - e.mesh.rotation.z) * 0.12;
+      e.inner.rotation.z = e.mesh.rotation.z;
+    });
+    /* دم: تاب نرم هم‌فاز با نفس؛ تندتر هنگام فکر */
+    tailGroup.rotation.z = Math.sin(t * (thinking ? 3.2 : 1.3)) * (thinking ? 0.16 : 0.10);
 
     /* دهان: لبخند / دایرهٔ صوتی با زبان / لبخند باز شادی / خط صاف */
     const talking = listening || speaking;

@@ -384,9 +384,12 @@ internal fun AuraOrb(
                 }
             }
 
-            // layered radial body: teal glow upper-start → violet depth
-            val coreR = r * 0.80f
-            val coreCenter = Offset(c.x - r * 0.16f, c.y - r * 0.18f)
+            // ==== NOVA v9.10 — the cosmic star-kitten =====================
+            // A whole character, not just a face: head with twitching ears,
+            // tiny body + paws, a long glowing tail with a star tip, and the
+            // star-eyed face. Original design, same 7 real-state moods.
+            val headC = Offset(c.x, c.y - r * 0.18f)
+            val headR = r * 0.58f
             val bodyColors = when (eff) {
                 OrbMode.Error -> listOf(
                     Color(0xFFFFE2E2), p.danger,
@@ -403,15 +406,103 @@ internal fun AuraOrb(
                     _mixCompat(p.accent3, p.bg, 0.32f)
                 )
             }
+            val furMid = bodyColors[1]
+            val furDeep = bodyColors[2]
+            val ink = Color(0xFF0B1024)
+            val pink = Color(0xFFF9A8D4)
+
+            // tail — a tapering glow-chain curving up behind the body,
+            // swaying with the breath (faster while thinking)
+            val sway = sin(breath * 0.9f) * r * 0.07f
+            val tailStart = Offset(c.x + r * 0.26f, c.y + r * 0.58f)
+            val tailCtrl = Offset(c.x + r * 0.98f, c.y + r * 0.52f)
+            val tailTip = Offset(c.x + r * 0.86f, c.y - r * 0.02f + sway)
+            for (i in 0..9) {
+                val t = i / 9f
+                val mt = 1f - t
+                val px = mt * mt * tailStart.x + 2f * mt * t * tailCtrl.x + t * t * tailTip.x
+                val py = mt * mt * tailStart.y + 2f * mt * t * tailCtrl.y + t * t * tailTip.y
+                drawCircle(
+                    color = _mixCompat(furMid, furDeep, t * 0.6f),
+                    radius = r * (0.095f - 0.06f * t),
+                    center = Offset(px, py)
+                )
+            }
+            // star at the tail tip — the signature sparkle
+            run {
+                val gr = r * 0.11f
+                starPath.rewind()
+                starPath.moveTo(tailTip.x, tailTip.y - gr)
+                starPath.quadraticBezierTo(tailTip.x + gr * 0.18f, tailTip.y - gr * 0.18f, tailTip.x + gr, tailTip.y)
+                starPath.quadraticBezierTo(tailTip.x + gr * 0.18f, tailTip.y + gr * 0.18f, tailTip.x, tailTip.y + gr)
+                starPath.quadraticBezierTo(tailTip.x - gr * 0.18f, tailTip.y + gr * 0.18f, tailTip.x - gr, tailTip.y)
+                starPath.quadraticBezierTo(tailTip.x - gr * 0.18f, tailTip.y - gr * 0.18f, tailTip.x, tailTip.y - gr)
+                starPath.close()
+                drawPath(starPath, _mixCompat(p.accent1, Color.White, 0.5f))
+            }
+
+            // tiny body + paws
+            scale(scaleX = 1f, scaleY = 0.88f, pivot = Offset(c.x, c.y + r * 0.52f)) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(_mixCompat(furMid, Color.White, 0.25f), furDeep),
+                        center = Offset(c.x - r * 0.08f, c.y + r * 0.42f),
+                        radius = r * 0.34f
+                    ),
+                    radius = r * 0.30f,
+                    center = Offset(c.x, c.y + r * 0.52f)
+                )
+            }
+            for (s in listOf(-1f, 1f)) {
+                drawCircle(
+                    color = _mixCompat(furMid, Color.White, 0.35f),
+                    radius = r * 0.085f,
+                    center = Offset(c.x + s * r * 0.16f, c.y + r * 0.74f)
+                )
+            }
+
+            // ears — curved triangles that perk up / droop with the mood
+            val earTilt = when (eff) {
+                OrbMode.Listening -> -10f
+                OrbMode.Success -> -7f
+                OrbMode.Thinking -> 5f
+                OrbMode.Error -> 24f
+                OrbMode.Sleep -> 30f
+                else -> 0f
+            }
+            for (s in listOf(-1f, 1f)) {
+                val base = Offset(headC.x + s * r * 0.40f, headC.y - r * 0.34f)
+                rotate(degrees = s * earTilt, pivot = base) {
+                    val tip = Offset(base.x + s * r * 0.10f, base.y - r * 0.52f)
+                    val outer = Offset(base.x + s * r * 0.26f, base.y + r * 0.10f)
+                    val inner = Offset(base.x - s * r * 0.14f, base.y + r * 0.06f)
+                    val ear = Path()
+                    ear.moveTo(inner.x, inner.y)
+                    ear.quadraticBezierTo(base.x + s * r * 0.02f, tip.y + r * 0.18f, tip.x, tip.y)
+                    ear.quadraticBezierTo(outer.x + s * r * 0.04f, base.y - r * 0.16f, outer.x, outer.y)
+                    ear.close()
+                    drawPath(ear, furMid)
+                    // inner ear — soft pink
+                    val it = Offset(base.x + s * r * 0.09f, base.y - r * 0.34f)
+                    val ie = Path()
+                    ie.moveTo(base.x - s * r * 0.04f, base.y + r * 0.02f)
+                    ie.quadraticBezierTo(base.x + s * r * 0.03f, it.y + r * 0.12f, it.x, it.y)
+                    ie.quadraticBezierTo(base.x + s * r * 0.17f, base.y - r * 0.10f, base.x + s * r * 0.17f, base.y + r * 0.04f)
+                    ie.close()
+                    drawPath(ie, pink.copy(alpha = 0.85f))
+                }
+            }
+
+            // head — the glossy aurora sphere
+            val headLight = Offset(headC.x - r * 0.14f, headC.y - r * 0.16f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = bodyColors,
-                    center = coreCenter, radius = coreR
+                    center = headLight, radius = headR
                 ),
-                radius = coreR, center = coreCenter
+                radius = headR, center = headC
             )
-            // fresnel rim — a thin bright edge that lifts the body off the
-            // background, the same glass-shell effect as the Three.js version
+            // fresnel rim
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -419,36 +510,44 @@ internal fun AuraOrb(
                         Color.Transparent,
                         haloColor.copy(alpha = if (eff == OrbMode.Sleep) 0.25f else 0.6f)
                     ),
-                    center = coreCenter, radius = coreR
+                    center = headLight, radius = headR
                 ),
-                radius = coreR, center = coreCenter
+                radius = headR, center = headC
             )
-            // specular highlight, upper-start (the glass look)
+            // specular highlights (the glass look)
             drawCircle(
                 color = _mixCompat(p.accent1, Color.White, 0.72f)
                     .copy(alpha = if (eff == OrbMode.Sleep) 0.35f else 0.9f),
-                radius = r * 0.15f,
-                center = Offset(c.x - r * 0.36f, c.y - r * 0.42f)
+                radius = r * 0.10f,
+                center = Offset(headC.x - r * 0.24f, headC.y - r * 0.30f)
             )
-            // second, smaller glint
             drawCircle(
                 color = Color.White.copy(alpha = if (eff == OrbMode.Sleep) 0.2f else 0.55f),
-                radius = r * 0.05f,
-                center = Offset(c.x - r * 0.58f, c.y - r * 0.24f)
+                radius = r * 0.035f,
+                center = Offset(headC.x - r * 0.38f, headC.y - r * 0.16f)
             )
+            // forehead star marking
+            run {
+                val fx = headC.x
+                val fy = headC.y - r * 0.33f
+                val gr = r * 0.055f
+                starPath.rewind()
+                starPath.moveTo(fx, fy - gr)
+                starPath.quadraticBezierTo(fx + gr * 0.18f, fy - gr * 0.18f, fx + gr, fy)
+                starPath.quadraticBezierTo(fx + gr * 0.18f, fy + gr * 0.18f, fx, fy + gr)
+                starPath.quadraticBezierTo(fx - gr * 0.18f, fy + gr * 0.18f, fx - gr, fy)
+                starPath.quadraticBezierTo(fx - gr * 0.18f, fy - gr * 0.18f, fx, fy - gr)
+                starPath.close()
+                drawPath(starPath, Color.White.copy(alpha = 0.85f))
+            }
 
-            // face v9.9 — «star-eyed»: big gradient-iris eyes with a star
-            // glint, blush cheeks, curved brows and a real smiling mouth
-            val ink = Color(0xFF0B1024)
-            val eyeR = r * 0.16f
-            val eyeDx = r * 0.32f
-            // gaze: the tilt sensor plus tiny saccades, so the eyes never
-            // sit perfectly still — this is what makes the character read
-            // as "looking at you" rather than as a static drawing.
+            // face — star-eyed, blush, cat mouth
+            val eyeR = r * 0.145f
+            val eyeDx = r * 0.24f
             val sacc = sin(saccade) * sin(saccade * 2.3f)
             val eyeLookX = if (thinking) 0f else tilt * 0.5f + sin(breath * 0.4f) * 0.25f + sacc * 0.22f
-            val eyeLookY = if (thinking) -r * 0.14f else sin(breath * 0.3f) * r * 0.05f + sacc * r * 0.03f
-            val eyeY = c.y - r * 0.06f + eyeLookY
+            val eyeLookY = if (thinking) -r * 0.10f else sin(breath * 0.3f) * r * 0.04f + sacc * r * 0.025f
+            val eyeY = headC.y - r * 0.02f + eyeLookY
             val irisColor = when (eff) {
                 OrbMode.Error -> p.danger
                 OrbMode.Success -> p.success
@@ -461,26 +560,24 @@ internal fun AuraOrb(
                 else -> p.accent2
             }
             val squint = when (eff) {
-                OrbMode.Success -> 0.35f
+                OrbMode.Success -> 0.4f
                 OrbMode.Error -> 0.22f
                 else -> 0f
             }
             val openH = 1f - squint * 0.9f
-            // blush cheeks — the warmth that makes the face read as a character
-            val blush = Color(0xFFF9A8D4).copy(alpha = if (p.dark) 0.26f else 0.34f)
+            val blush = pink.copy(alpha = if (p.dark) 0.30f else 0.38f)
             for (s in listOf(-1f, 1f)) {
-                scale(scaleX = 1f, scaleY = 0.62f, pivot = Offset(c.x + s * r * 0.52f, c.y + r * 0.18f)) {
+                scale(scaleX = 1f, scaleY = 0.62f, pivot = Offset(headC.x + s * r * 0.40f, headC.y + r * 0.16f)) {
                     drawCircle(
                         color = blush,
-                        radius = r * 0.11f,
-                        center = Offset(c.x + s * r * 0.52f, c.y + r * 0.18f)
+                        radius = r * 0.09f,
+                        center = Offset(headC.x + s * r * 0.40f, headC.y + r * 0.16f)
                     )
                 }
             }
             for (s in listOf(-1f, 1f)) {
-                val ex = c.x + s * eyeDx + eyeLookX * r * 0.06f
-                if (blink && !thinking && eff != OrbMode.Sleep) {
-                    // closed lid: a soft curved line
+                val ex = headC.x + s * eyeDx + eyeLookX * r * 0.05f
+                if ((blink || eff == OrbMode.Sleep) && !thinking) {
                     drawArc(
                         color = ink,
                         startAngle = 25f, sweepAngle = 130f, useCenter = false,
@@ -489,9 +586,8 @@ internal fun AuraOrb(
                         style = Stroke(width = eyeR * 0.32f, cap = StrokeCap.Round)
                     )
                 } else {
-                    scale(scaleX = 0.82f, scaleY = 1.12f * openH, pivot = Offset(ex, eyeY)) {
+                    scale(scaleX = 0.84f, scaleY = 1.12f * openH, pivot = Offset(ex, eyeY)) {
                         drawCircle(color = ink, radius = eyeR, center = Offset(ex, eyeY))
-                        // glowing two-tone iris + pupil slide together inside the eye
                         val ix = ex + eyeLookX * eyeR * 0.34f
                         val iy = eyeY + eyeLookY * 0.2f
                         drawCircle(
@@ -503,11 +599,11 @@ internal fun AuraOrb(
                             radius = eyeR * 0.78f, center = Offset(ix, iy)
                         )
                         drawCircle(color = ink, radius = eyeR * 0.42f, center = Offset(ix, iy))
-                        // star glint — the signature sparkle of the new face
-                        starPath.rewind()
+                        // star glint
                         val gx = ex + eyeR * 0.30f
                         val gy = eyeY - eyeR * 0.38f
                         val gr = eyeR * 0.34f
+                        starPath.rewind()
                         starPath.moveTo(gx, gy - gr)
                         starPath.quadraticBezierTo(gx + gr * 0.18f, gy - gr * 0.18f, gx + gr, gy)
                         starPath.quadraticBezierTo(gx + gr * 0.18f, gy + gr * 0.18f, gx, gy + gr)
@@ -520,7 +616,6 @@ internal fun AuraOrb(
                             radius = eyeR * 0.13f,
                             center = Offset(ex - eyeR * 0.32f, eyeY + eyeR * 0.34f)
                         )
-                        // lower-lid light: the anime glass-eye finish
                         drawArc(
                             color = Color.White.copy(alpha = 0.28f),
                             startAngle = 30f, sweepAngle = 120f, useCenter = false,
@@ -531,87 +626,72 @@ internal fun AuraOrb(
                     }
                 }
             }
-            // brows — curved arcs that lift when listening / happy, tilt on
-            // error, drop in sleep
+            // tiny curved brows
             val browLift = when (eff) {
-                OrbMode.Listening -> r * 0.05f
-                OrbMode.Success -> r * 0.06f
-                OrbMode.Thinking -> r * 0.02f
-                OrbMode.Error -> -r * 0.025f
-                OrbMode.Sleep -> -r * 0.05f
-                else -> 0f
-            }
-            val browTilt = when (eff) {
-                OrbMode.Error -> 22f
-                OrbMode.Thinking -> 8f
-                OrbMode.Sleep -> 6f
+                OrbMode.Listening -> r * 0.04f
+                OrbMode.Success -> r * 0.05f
+                OrbMode.Error -> -r * 0.02f
+                OrbMode.Sleep -> -r * 0.04f
                 else -> 0f
             }
             for (s in listOf(-1f, 1f)) {
-                val bx = c.x + s * eyeDx
-                val by = c.y - r * 0.34f - browLift
-                rotate(degrees = -s * browTilt, pivot = Offset(bx, by)) {
-                    drawArc(
-                        color = ink.copy(alpha = if (eff == OrbMode.Sleep) 0.55f else 0.9f),
-                        startAngle = 200f, sweepAngle = 140f, useCenter = false,
-                        topLeft = Offset(bx - r * 0.11f, by - r * 0.05f),
-                        size = androidx.compose.ui.geometry.Size(r * 0.22f, r * 0.12f),
-                        style = Stroke(width = r * 0.034f, cap = StrokeCap.Round)
-                    )
-                }
+                val bx = headC.x + s * eyeDx
+                val by = headC.y - r * 0.24f - browLift
+                drawArc(
+                    color = ink.copy(alpha = if (eff == OrbMode.Sleep) 0.5f else 0.85f),
+                    startAngle = 200f, sweepAngle = 140f, useCenter = false,
+                    topLeft = Offset(bx - r * 0.08f, by - r * 0.04f),
+                    size = androidx.compose.ui.geometry.Size(r * 0.16f, r * 0.09f),
+                    style = Stroke(width = r * 0.028f, cap = StrokeCap.Round)
+                )
             }
-            // mouth — voice ellipse / big open smile with tongue / gentle
-            // smile / flat line
+            // cat mouth — ω smile / voice ellipse / open happy / flat
             val talking = eff == OrbMode.Listening || eff == OrbMode.Speaking
-            val mouthCenter = Offset(c.x, c.y + r * 0.30f)
+            val mouthC = Offset(headC.x, headC.y + r * 0.22f)
             val tongue = Color(0xFFF472B6)
             if (talking) {
                 val v = 0.75f + 0.25f * sin(breath * 3f)
-                scale(scaleX = 0.9f + v * 0.2f, scaleY = 0.6f + v * 0.6f, pivot = mouthCenter) {
-                    drawCircle(
-                        color = ink,
-                        radius = r * 0.11f,
-                        center = mouthCenter
-                    )
+                scale(scaleX = 0.9f + v * 0.2f, scaleY = 0.6f + v * 0.6f, pivot = mouthC) {
+                    drawCircle(color = ink, radius = r * 0.085f, center = mouthC)
                     drawCircle(
                         color = tongue,
-                        radius = r * 0.05f,
-                        center = Offset(mouthCenter.x, mouthCenter.y + r * 0.05f)
+                        radius = r * 0.04f,
+                        center = Offset(mouthC.x, mouthC.y + r * 0.04f)
                     )
                 }
             } else if (eff == OrbMode.Success) {
-                // open happy smile: dark half-disc + pink tongue
                 drawArc(
                     color = ink,
                     startAngle = 0f, sweepAngle = 180f, useCenter = true,
-                    topLeft = Offset(c.x - r * 0.22f, c.y + r * 0.18f),
-                    size = androidx.compose.ui.geometry.Size(r * 0.44f, r * 0.30f)
+                    topLeft = Offset(headC.x - r * 0.16f, headC.y + r * 0.14f),
+                    size = androidx.compose.ui.geometry.Size(r * 0.32f, r * 0.24f)
                 )
                 drawArc(
                     color = tongue,
                     startAngle = 0f, sweepAngle = 180f, useCenter = true,
-                    topLeft = Offset(c.x - r * 0.11f, c.y + r * 0.30f),
-                    size = androidx.compose.ui.geometry.Size(r * 0.22f, r * 0.16f)
+                    topLeft = Offset(headC.x - r * 0.08f, headC.y + r * 0.24f),
+                    size = androidx.compose.ui.geometry.Size(r * 0.16f, r * 0.12f)
                 )
             } else if (eff == OrbMode.Error || eff == OrbMode.Sleep) {
                 drawLine(
                     color = ink.copy(alpha = if (eff == OrbMode.Sleep) 0.6f else 0.95f),
-                    start = Offset(c.x - r * 0.16f, mouthCenter.y),
-                    end = Offset(c.x + r * 0.16f, mouthCenter.y),
-                    strokeWidth = r * 0.045f,
+                    start = Offset(headC.x - r * 0.10f, mouthC.y),
+                    end = Offset(headC.x + r * 0.10f, mouthC.y),
+                    strokeWidth = r * 0.035f,
                     cap = StrokeCap.Round
                 )
             } else {
-                drawArc(
-                    color = ink.copy(alpha = 0.95f),
-                    startAngle = 18f, sweepAngle = 144f, useCenter = false,
-                    topLeft = Offset(c.x - r * 0.30f, c.y + r * 0.16f),
-                    size = androidx.compose.ui.geometry.Size(r * 0.60f, r * 0.46f),
-                    style = Stroke(width = r * 0.045f, cap = StrokeCap.Round)
-                )
-            }
-
-            // success particle burst — one happy explosion + an expanding ring
+                // the ω cat smile: two little arcs side by side
+                for (s in listOf(-1f, 1f)) {
+                    drawArc(
+                        color = ink.copy(alpha = 0.95f),
+                        startAngle = 10f, sweepAngle = 160f, useCenter = false,
+                        topLeft = Offset(headC.x + s * r * 0.075f - r * 0.075f, mouthC.y - r * 0.05f),
+                        size = androidx.compose.ui.geometry.Size(r * 0.15f, r * 0.11f),
+                        style = Stroke(width = r * 0.035f, cap = StrokeCap.Round)
+                    )
+                }
+            }            // success particle burst — one happy explosion + an expanding ring
             if (burst > 0.01f && burst < 0.99f) {
                 drawCircle(
                     color = p.success.copy(alpha = (1f - burst) * 0.55f),
@@ -669,41 +749,112 @@ internal fun StaticMascot(size: Dp, p: PocketPalette, modifier: Modifier = Modif
                 style = Stroke(width = 1.8.dp.toPx())
             )
         }
-        // body
-        val coreR = r * 0.80f
-        val coreCenter = Offset(c.x - r * 0.16f, c.y - r * 0.18f)
+        // NOVA — the same cosmic star-kitten as the animated orb, drawn
+        // once (no infinite animation: one canvas per chat row must not
+        // cost frames)
+        val headC = Offset(c.x, c.y - r * 0.18f)
+        val headR = r * 0.58f
+        val furMid = p.accent2
+        val furDeep = _mixCompat(p.accent3, p.bg, 0.32f)
+        val ink = Color(0xFF0B1024)
+        val pink = Color(0xFFF9A8D4)
+        val starPath = Path()
+        fun star(cx: Float, cy: Float, gr: Float, color: Color) {
+            starPath.rewind()
+            starPath.moveTo(cx, cy - gr)
+            starPath.quadraticBezierTo(cx + gr * 0.18f, cy - gr * 0.18f, cx + gr, cy)
+            starPath.quadraticBezierTo(cx + gr * 0.18f, cy + gr * 0.18f, cx, cy + gr)
+            starPath.quadraticBezierTo(cx - gr * 0.18f, cy + gr * 0.18f, cx - gr, cy)
+            starPath.quadraticBezierTo(cx - gr * 0.18f, cy - gr * 0.18f, cx, cy - gr)
+            starPath.close()
+            drawPath(starPath, color)
+        }
+        // tail + star tip
+        val tailStart = Offset(c.x + r * 0.26f, c.y + r * 0.58f)
+        val tailCtrl = Offset(c.x + r * 0.98f, c.y + r * 0.52f)
+        val tailTip = Offset(c.x + r * 0.86f, c.y - r * 0.02f)
+        for (i in 0..9) {
+            val t = i / 9f
+            val mt = 1f - t
+            drawCircle(
+                color = _mixCompat(furMid, furDeep, t * 0.6f),
+                radius = r * (0.095f - 0.06f * t),
+                center = Offset(
+                    mt * mt * tailStart.x + 2f * mt * t * tailCtrl.x + t * t * tailTip.x,
+                    mt * mt * tailStart.y + 2f * mt * t * tailCtrl.y + t * t * tailTip.y
+                )
+            )
+        }
+        star(tailTip.x, tailTip.y, r * 0.11f, _mixCompat(p.accent1, Color.White, 0.5f))
+        // body + paws
+        scale(scaleX = 1f, scaleY = 0.88f, pivot = Offset(c.x, c.y + r * 0.52f)) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(_mixCompat(furMid, Color.White, 0.25f), furDeep),
+                    center = Offset(c.x - r * 0.08f, c.y + r * 0.42f),
+                    radius = r * 0.34f
+                ),
+                radius = r * 0.30f, center = Offset(c.x, c.y + r * 0.52f)
+            )
+        }
+        for (s in listOf(-1f, 1f)) {
+            drawCircle(
+                color = _mixCompat(furMid, Color.White, 0.35f),
+                radius = r * 0.085f,
+                center = Offset(c.x + s * r * 0.16f, c.y + r * 0.74f)
+            )
+        }
+        // ears
+        for (s in listOf(-1f, 1f)) {
+            val base = Offset(headC.x + s * r * 0.40f, headC.y - r * 0.34f)
+            val tip = Offset(base.x + s * r * 0.10f, base.y - r * 0.52f)
+            val outer = Offset(base.x + s * r * 0.26f, base.y + r * 0.10f)
+            val inner = Offset(base.x - s * r * 0.14f, base.y + r * 0.06f)
+            val ear = Path()
+            ear.moveTo(inner.x, inner.y)
+            ear.quadraticBezierTo(base.x + s * r * 0.02f, tip.y + r * 0.18f, tip.x, tip.y)
+            ear.quadraticBezierTo(outer.x + s * r * 0.04f, base.y - r * 0.16f, outer.x, outer.y)
+            ear.close()
+            drawPath(ear, furMid)
+            val it = Offset(base.x + s * r * 0.09f, base.y - r * 0.34f)
+            val ie = Path()
+            ie.moveTo(base.x - s * r * 0.04f, base.y + r * 0.02f)
+            ie.quadraticBezierTo(base.x + s * r * 0.03f, it.y + r * 0.12f, it.x, it.y)
+            ie.quadraticBezierTo(base.x + s * r * 0.17f, base.y - r * 0.10f, base.x + s * r * 0.17f, base.y + r * 0.04f)
+            ie.close()
+            drawPath(ie, pink.copy(alpha = 0.85f))
+        }
+        // head + fresnel + highlights + forehead star
+        val headLight = Offset(headC.x - r * 0.14f, headC.y - r * 0.16f)
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
                     _mixCompat(p.accent1, Color(0xFFEAF6FF), 0.45f),
                     p.accent2,
-                    _mixCompat(p.accent3, p.bg, 0.32f)
+                    furDeep
                 ),
-                center = coreCenter, radius = coreR
+                center = headLight, radius = headR
             ),
-            radius = coreR, center = coreCenter
+            radius = headR, center = headC
         )
         drawCircle(
             color = _mixCompat(p.accent1, Color.White, 0.72f).copy(alpha = 0.9f),
-            radius = r * 0.15f,
-            center = Offset(c.x - r * 0.36f, c.y - r * 0.42f)
+            radius = r * 0.10f,
+            center = Offset(headC.x - r * 0.24f, headC.y - r * 0.30f)
         )
-        // face v9.9 — same star-eyed character as the animated orb, drawn
-        // once (no infinite animation: one canvas per chat row must not
-        // cost frames)
-        val ink = Color(0xFF0B1024)
-        val eyeR = r * 0.16f
-        val eyeY = c.y - r * 0.06f
-        val starPath = Path()
-        val blush = Color(0xFFF9A8D4).copy(alpha = if (p.dark) 0.26f else 0.34f)
+        star(headC.x, headC.y - r * 0.33f, r * 0.055f, Color.White.copy(alpha = 0.85f))
+        // face — star eyes, blush, ω smile
+        val eyeR = r * 0.145f
+        val eyeY = headC.y - r * 0.02f
+        val blush = pink.copy(alpha = if (p.dark) 0.30f else 0.38f)
         for (s in listOf(-1f, 1f)) {
-            scale(scaleX = 1f, scaleY = 0.62f, pivot = Offset(c.x + s * r * 0.52f, c.y + r * 0.18f)) {
-                drawCircle(blush, radius = r * 0.11f, center = Offset(c.x + s * r * 0.52f, c.y + r * 0.18f))
+            scale(scaleX = 1f, scaleY = 0.62f, pivot = Offset(headC.x + s * r * 0.40f, headC.y + r * 0.16f)) {
+                drawCircle(blush, radius = r * 0.09f, center = Offset(headC.x + s * r * 0.40f, headC.y + r * 0.16f))
             }
         }
         for (s in listOf(-1f, 1f)) {
-            val ex = c.x + s * r * 0.32f
-            scale(scaleX = 0.82f, scaleY = 1.12f, pivot = Offset(ex, eyeY)) {
+            val ex = headC.x + s * r * 0.24f
+            scale(scaleX = 0.84f, scaleY = 1.12f, pivot = Offset(ex, eyeY)) {
                 drawCircle(color = ink, radius = eyeR, center = Offset(ex, eyeY))
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -714,44 +865,35 @@ internal fun StaticMascot(size: Dp, p: PocketPalette, modifier: Modifier = Modif
                     radius = eyeR * 0.78f, center = Offset(ex, eyeY)
                 )
                 drawCircle(color = ink, radius = eyeR * 0.42f, center = Offset(ex, eyeY))
-                starPath.rewind()
-                val gx = ex + eyeR * 0.30f
-                val gy = eyeY - eyeR * 0.38f
-                val gr = eyeR * 0.34f
-                starPath.moveTo(gx, gy - gr)
-                starPath.quadraticBezierTo(gx + gr * 0.18f, gy - gr * 0.18f, gx + gr, gy)
-                starPath.quadraticBezierTo(gx + gr * 0.18f, gy + gr * 0.18f, gx, gy + gr)
-                starPath.quadraticBezierTo(gx - gr * 0.18f, gy + gr * 0.18f, gx - gr, gy)
-                starPath.quadraticBezierTo(gx - gr * 0.18f, gy - gr * 0.18f, gx, gy - gr)
-                starPath.close()
-                drawPath(starPath, Color.White)
+                star(ex + eyeR * 0.30f, eyeY - eyeR * 0.38f, eyeR * 0.34f, Color.White)
                 drawCircle(
                     color = Color.White.copy(alpha = 0.75f),
                     radius = eyeR * 0.13f,
                     center = Offset(ex - eyeR * 0.32f, eyeY + eyeR * 0.34f)
                 )
             }
-            val bx = c.x + s * r * 0.32f
-            val by = c.y - r * 0.34f
+            val bx = headC.x + s * r * 0.24f
+            val by = headC.y - r * 0.24f
             drawArc(
-                color = ink.copy(alpha = 0.9f),
+                color = ink.copy(alpha = 0.85f),
                 startAngle = 200f, sweepAngle = 140f, useCenter = false,
-                topLeft = Offset(bx - r * 0.11f, by - r * 0.05f),
-                size = androidx.compose.ui.geometry.Size(r * 0.22f, r * 0.12f),
-                style = Stroke(width = r * 0.034f, cap = StrokeCap.Round)
+                topLeft = Offset(bx - r * 0.08f, by - r * 0.04f),
+                size = androidx.compose.ui.geometry.Size(r * 0.16f, r * 0.09f),
+                style = Stroke(width = r * 0.028f, cap = StrokeCap.Round)
             )
         }
-        drawArc(
-            color = ink,
-            startAngle = 18f, sweepAngle = 144f, useCenter = false,
-            topLeft = Offset(c.x - r * 0.30f, c.y + r * 0.16f),
-            size = androidx.compose.ui.geometry.Size(r * 0.60f, r * 0.46f),
-            style = Stroke(width = r * 0.045f, cap = StrokeCap.Round)
-        )
+        val mouthC = Offset(headC.x, headC.y + r * 0.22f)
+        for (s in listOf(-1f, 1f)) {
+            drawArc(
+                color = ink,
+                startAngle = 10f, sweepAngle = 160f, useCenter = false,
+                topLeft = Offset(headC.x + s * r * 0.075f - r * 0.075f, mouthC.y - r * 0.05f),
+                size = androidx.compose.ui.geometry.Size(r * 0.15f, r * 0.11f),
+                style = Stroke(width = r * 0.035f, cap = StrokeCap.Round)
+            )
+        }
     }
-}
-
-/** Tiny color mix helper (same math as the desktop _mix). */
+}/** Tiny color mix helper (same math as the desktop _mix). */
 private fun _mixCompat(a: Color, b: Color, t: Float): Color = Color(
     red = a.red + (b.red - a.red) * t,
     green = a.green + (b.green - a.green) * t,

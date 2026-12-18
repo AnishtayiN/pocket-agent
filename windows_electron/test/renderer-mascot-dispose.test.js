@@ -132,6 +132,7 @@ const FakeTHREE = {
   SpriteMaterial: makeMaterialClass(),
   SphereGeometry: makeGeometryClass(),
   TorusGeometry: makeGeometryClass(),
+  ConeGeometry: makeGeometryClass(),
   PlaneGeometry: makeGeometryClass(),
 };
 
