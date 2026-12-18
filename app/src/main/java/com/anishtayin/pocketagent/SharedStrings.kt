@@ -37,7 +37,9 @@ object SharedStrings {
         "remember" to "ذخیره در حافظه",
         "run_python" to "اجرای کد پایتون",
         "unit_convert" to "تبدیل واحد",
+        "verify" to "بازبینی پاسخ",
         "web_fetch" to "خواندن صفحه",
+        "web_research" to "تحقیق عمیق وب",
         "web_search" to "جستجوی وب",
         "wikipedia_summary" to "ویکی‌پدیا",
         "write_file" to "ذخیره فایل"

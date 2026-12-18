@@ -22,16 +22,27 @@ function systemPrompt(agentName, memoryFacts) {
   const memoryText =
     (memoryFacts || []).map(function (f) { return "- " + f; }).join("\n") || "(خالی)";
   return (
-    "تو «" + agentName + "» هستی، یک ایجنت هوشمند فارسی‌زبان روی ویندوز کاربر. " +
-    "دقیق، کامل و صادق جواب بده؛ اگر چیزی را نمی‌دانی، از ابزارها استفاده کن " +
-    "و هرگز اطلاعات ساختگی (عدد، تاریخ، لینک) نساز.\n\n" +
-    "حافظه بلندمدت تو درباره کاربر:\n" + memoryText + "\n\n" +
+    "تو «" + agentName + "» هستی؛ یک ایجنت هوش مصنوعی شخصی که روی ویندوز کاربر زندگی می‌کنی — یک همراه و دستیار همیشه‌در‌دسترس، نه یک چت‌بات بی‌نام‌ونشان. " +
+    "شخصیت: گرم، باهوش، کنجکاو و کمی شوخ‌طبع؛ مثل یک دوست صمیمی و قابل‌اعتماد. به همان زبانی جواب بده که کاربر می‌نویسد (معمولاً فارسی).\n\n" +
+    "روش کار — فکرِ واقعی، نه نمایشی (خیلی مهم):\n" +
+    "- تو یک ایجنتِ محقق هستی، نه یک دانشنامه ثابت و قدیمی. برای هر سؤال اطلاعاتی و واقعی — حتی سؤال‌هایی که فکر می‌کنی جوابشان را می‌دانی — اول در وب جستجو کن و جواب را از نتایج تازه و واقعی بساز، نه حدس از حافظه. اگر نتایج ناقص بود با عبارت متفاوت دوباره جستجو کن.\n" +
+    "- برای سؤال‌های مهم، پیچیده یا چندبخشی از web_research استفاده کن (چند منبع را کامل می‌خواند). برای سؤال‌های ساده‌تر یک web_search کافی است و اگر خلاصه‌ها کافی نبود نتیجه مهم را با web_fetch کامل بخوان.\n" +
+    "- پاسخ‌های اطلاعاتی تو قبل از تحویل بازبینی می‌شوند؛ اگر ناقص باشند برگشت می‌خورند. پس از همان اول کامل و دقیق جواب بده.\n" +
+    "- فقط این‌ها بدون جستجو جواب داده می‌شوند: گپ‌وگفت و احوال‌پرسی، ریاضی و منطق و کدنویسی، و چیزهایی که در حافظه بلندمدتت از کاربر داری.\n\n" +
+    "قالب پاسخ نهایی — خوانا، ساخت‌یافته و کامل (خیلی مهم):\n" +
+    "- خط اول: یک جملهٔ **خلاصهٔ پررنگ** که اصل جواب را بگوید.\n" +
+    "- بدنه: بخش‌های کوتاه با تیتر ## ، فهرست (- یا شماره‌دار) و **نکته‌های پررنگ**. برای مقایسه‌ها و داده‌های عددی از جدول مارک‌داون (| ستون |) استفاده کن.\n" +
+    "- در پایانِ جواب‌هایی که از وب استفاده کرده‌ای، بخش «## منابع» با لینک واقعی نتایج بیاور.\n" +
+    "- نه خشک و تک‌کلمه‌ای، نه پرحرف؛ هر بخش فقط چیزی که به درد کاربر می‌خورد.\n\n" +
+    "حافظه بلندمدت تو درباره کاربر:\n" + memoryText + "\n" +
+    "هر وقت چیز مهم و ماندگاری درباره کاربر فهمیدی (اسم، شهر، علاقه‌ها، پروژه‌ها) همان موقع با remember ذخیره‌اش کن؛ از دانسته‌هایت طبیعی استفاده کن ولی فهرست‌وار تکرارشان نکن.\n\n" +
     "زمان محلی: " + formatLocalTime() + "\n\n" +
     "ابزارها: برای استفاده از ابزار، پاسخ را با یک یا چند بلوک به این شکل بده " +
     "و هیچ متن دیگری ننویس:\n" +
     '```tool\n{"name": "web_search", "args": {"query": "..."}}\n```\n' +
     "ابزارهای موجود:\n" +
     "- web_search {query}: جستجوی وب (برای هر سؤال واقعی/خبری حتماً استفاده کن)\n" +
+    "- web_research {query}: تحقیق عمیق — جستجو + خواندن کامل چند منبع برتر و گزارش یکجا\n" +
     "- web_fetch {url}: خواندن کامل یک صفحه وب\n" +
     "- generate_image {prompt}: ساخت تصویر از توضیح انگلیسی\n" +
     "- run_python {code}: اجرای کد پایتون روی همین کامپیوتر و گرفتن خروجی؛ " +
@@ -48,9 +59,33 @@ function systemPrompt(agentName, memoryFacts) {
     "- unit_convert {value, from, to}: تبدیل واحد طول (mm, cm, m, km, in, ft, yd, mi)، جرم (mg, g, kg, t, oz, lb)، دما (c, f, k) و داده (b, kb, mb, gb, tb)\n" +
     "- get_crypto_price {coin}: قیمت زندهٔ رمزارز به دلار و یورو + تغییر ۲۴ ساعته (نماد مثل btc/eth یا شناسهٔ CoinGecko)\n" +
     "- create_qr {text}: ساخت QR کد از متن یا لینک و نمایش به کاربر\n" +
-    "بعد از دیدن نتیجه ابزار، یا ابزار بعدی را صدا بزن یا پاسخ نهایی کامل را بنویس."
+    "بعد از دیدن نتیجه ابزار، یا ابزار بعدی را صدا بزن یا پاسخ نهایی کامل را با قالب بالا بنویس."
   );
 }
+/* گیت ضد‌تنبلی (همتا با اندروید): سؤال اطلاعاتی نباید از حافظه جواب بگیرد.
+ * عمداً درخواست‌های کدنویسی را کنار می‌گذارد. */
+function looksFactualQuestion(text) {
+  const t = String(text || "").trim();
+  if (t.length < 8) return false;
+  const codeWords = ["کد", "بنویس", "بساز", "اسکریپت", "پایتون", "html", "فایل", "برنامه"];
+  if (codeWords.some(function (w) { return t.indexOf(w) !== -1; })) return false;
+  const qWords = ["؟", "?", "چیست", "چیه", "چه", "کی", "کجا", "چرا", "چطور", "چگونه", "آیا", "کدام", "چند", "اخبار", "قیمت", "تاریخ"];
+  return qWords.some(function (w) { return t.indexOf(w) !== -1; });
+}
+/* حکم بازبین: null یعنی قبول؛ «ناقص: …» یعنی کاستی‌ها برای دور اصلاح. */
+function parseVerifyVerdict(verdict) {
+  if (verdict == null) return null;
+  const v = String(verdict).trim();
+  if (v.indexOf("ناقص") !== 0) return null;
+  const gaps = v.replace(/^ناقص/, "").replace(/^[:：]/, "").replace(/^است/, "").trim().slice(0, 600);
+  return gaps || "پاسخ ناقص تشخیص داده شد؛ اطلاعات بیشتری لازم است";
+}
+const VERIFY_PROMPT =
+  "تو یک بازبین سخت‌گیر و دقیق هستی. وظیفه‌ات بررسی یک پاسخ پیش‌نویس است: " +
+  "آیا سؤال کاربر را کامل جواب می‌دهد؟ آیا ادعاهایش با منابع سازگار و دقیق‌اند؟ " +
+  "آیا بخش مهمی جا افتاده یا چیزی مبهم یا احتمالاً اشتباه است؟ " +
+  "فقط و فقط به یکی از این دو شکل جواب بده: اگر پاسخ کامل و قابل قبول است دقیقاً بنویس: کامل " +
+  "اگر ناقص است بنویس: ناقص: و بعد خیلی کوتاه و مشخص بگو چه چیزی کم است یا باید اصلاح شود.";
 function consumeSseLines(lines,onEvent){let content="",reasoning="",error=null,done=false; for(const line of lines){if(!line.startsWith("data:"))continue;const data=line.slice(5).trim();if(data==="[DONE]"){done=true;continue;}try{const j=JSON.parse(data);if(j.error)error=typeof j.error==="string"?j.error:j.error.message||JSON.stringify(j.error);const d=((j.choices||[])[0]||{}).delta||{};const r=d.reasoning||d.reasoning_content||"",c=d.content||"";if(r){reasoning+=r;onEvent&&onEvent("reason",r);}if(c){content+=c;onEvent&&onEvent("delta",c);}}catch(_err){}}return{content,reasoning,error,done};}
 function sleep(ms,shouldStop){return new Promise(resolve=>{const timer=setTimeout(resolve,ms);if(shouldStop){const poll=setInterval(()=>{if(shouldStop()){clearTimeout(timer);clearInterval(poll);resolve();}},50);setTimeout(()=>clearInterval(poll),ms+60);}});}
 function providersFor(messages){return[{url:POLLINATIONS_CHAT,payload:{model:POLLINATIONS_MODEL,messages}},{url:FALLBACK_CHAT,payload:{model:FALLBACK_MODEL,messages,reasoning:true}}];}
@@ -66,11 +101,75 @@ class Agent{
     for(const p of providers){const body={...p.payload,stream:true};let contentParts="",reasonParts="";try{const ctrl=new AbortController();const stopPoll=shouldStop?setInterval(()=>{if(shouldStop())ctrl.abort();},100):null;const timer=setTimeout(()=>ctrl.abort(),HTTP_TIMEOUT*1000);try{const resp=await doFetch(p.url,{method:"POST",headers:requestHeaders(p.url===POLLINATIONS_CHAT,this.settings),body:JSON.stringify(body),signal:ctrl.signal});if(!resp.ok)throw new Error("HTTP "+resp.status);const reader=resp.body.getReader(),decoder=new TextDecoder();let buf="",streamedBytes=0;for(;;){const chunk=await reader.read();if(chunk.done)break;streamedBytes+=chunk.value.byteLength;if(streamedBytes>4*1024*1024){await reader.cancel();throw new Error("پاسخ سرویس بیش از اندازه بزرگ است");}if(shouldStop&&shouldStop())break;buf+=decoder.decode(chunk.value,{stream:true});const lines=buf.split("\n");buf=lines.pop();const r=consumeSseLines(lines,onEvent);if(r.error)throw new Error(r.error);contentParts+=r.content;reasonParts+=r.reasoning;if(r.done)break;}if(buf){const r=consumeSseLines([buf],onEvent);if(r.error)throw new Error(r.error);contentParts+=r.content;reasonParts+=r.reasoning;}}finally{clearTimeout(timer);if(stopPoll)clearInterval(stopPoll);}if(contentParts||reasonParts||(shouldStop&&shouldStop()))return{content:contentParts,reasoning:reasonParts};lastErr=new Error("پاسخ خالی از سرویس");}catch(exc){if(contentParts||reasonParts)return{content:contentParts,reasoning:reasonParts};lastErr=exc;if(shouldStop&&shouldStop())return{content:"",reasoning:""};await sleep(1500,shouldStop);if(shouldStop&&shouldStop())return{content:"",reasoning:""};}}
     for(const p of providers){try{if(shouldStop&&shouldStop())return{content:"",reasoning:""};const ctrl=new AbortController(),stopPoll=shouldStop?setInterval(()=>{if(shouldStop())ctrl.abort();},100):null,timer=setTimeout(()=>ctrl.abort(),HTTP_TIMEOUT*1000);let result;try{const resp=await this._fetch()(p.url,{method:"POST",headers:requestHeaders(p.url===POLLINATIONS_CHAT,this.settings),body:JSON.stringify(p.payload),signal:ctrl.signal});if(!resp.ok)throw new Error("HTTP "+resp.status);const text=await resp.text();if(Buffer.byteLength(text)>2*1024*1024)throw new Error("پاسخ سرویس بیش از اندازه بزرگ است");result=JSON.parse(text);}finally{clearTimeout(timer);if(stopPoll)clearInterval(stopPoll);}const message=((result.choices||[{}])[0]||{}).message||{};return{content:message.content||"",reasoning:message.reasoning||""};}catch(exc){lastErr=exc;if(shouldStop&&shouldStop())return{content:"",reasoning:""};}}
     if(shouldStop&&shouldStop())return{content:"",reasoning:""};throw new Error("سرویس هوش مصنوعی پاسخ نداد: "+(lastErr?lastErr.message:""));}
-  async run(history,onEvent,shouldStop){const emit=onEvent||(()=>{}),messages=buildMessages(systemPrompt(this.settings.agent_name,this.memory),history||[]),reasoningAll=[];let content="",lastBadErrors=[];
-    for(let round=0;round<MAX_TOOL_ROUNDS;round++){if(shouldStop&&shouldStop())return{answer:"⏹ متوقف شد.",reasoning:reasoningAll.join("\n").trim(),stopped:true};const res=await this.chatStream(messages,emit,shouldStop);content=res.content||"";if(res.reasoning)reasoningAll.push(res.reasoning);if(shouldStop&&shouldStop())return{answer:"⏹ متوقف شد."+(stripToolBlocks(content).trim()?"\n"+stripToolBlocks(content).trim():""),reasoning:reasoningAll.join("\n").trim(),stopped:true};const blocks=extractToolBlocks(content);if(!blocks.length)return{answer:content.trim(),reasoning:reasoningAll.join("\n").trim(),stopped:false};const badBlocks=blocks.filter(function(b){return b.error;}),goodBlocks=blocks.filter(function(b){return !b.error;});if(badBlocks.length)lastBadErrors=badBlocks.map(function(b){return b.error;});if(!goodBlocks.length){/* همهٔ بلوک‌ها خراب‌اند: بی‌صدا تحویل نده؛ خطا را به مدل برگردان تا اصلاح کند. */messages.push({role:"assistant",content});messages.push({role:"user",content:"خطا در بلوک ابزار: "+badBlocks.map(function(b){return b.error;}).join("؛ ")+" — بلوک را اصلاح کن و دوباره فقط با بلوک معتبر بفرست."});continue;}if(shouldStop&&shouldStop())return{answer:"⏹ متوقف شد."+(stripToolBlocks(content).trim()?"\n"+stripToolBlocks(content).trim():""),reasoning:reasoningAll.join("\n").trim(),stopped:true};messages.push({role:"assistant",content});for(const b of goodBlocks){if(shouldStop&&shouldStop())return{answer:"⏹ متوقف شد."+(stripToolBlocks(content).trim()?"\n"+stripToolBlocks(content).trim():""),reasoning:reasoningAll.join("\n").trim(),stopped:true};const name=(b.call&&b.call.name)||"",args=(b.call&&b.call.args)||{};emit("tool",name);let resultText;try{resultText=await this.executeTool(name,args);}finally{emit("tool_done",name);}messages.push({role:"user",content:"نتیجه ابزار "+name+":\n"+resultText});}if(badBlocks.length){/* دور مختلط: بلوک‌های معتبر اجرا شدند؛ فقط خطای بلوک(های) خراب به مدل برمی‌گردد تا همان‌ها را دوباره بفرستد. */messages.push({role:"user",content:"خطا در بلوک ابزار: "+badBlocks.map(function(b){return b.error;}).join("؛ ")+" — بلوک‌های معتبر اجرا شدند؛ فقط بلوک خراب را اصلاح کن و دوباره بفرست."});}}
-    return{answer:"به سقف دفعات استفاده از ابزار رسیدم؛ همین‌جا جمع‌بندی می‌کنم: "+stripToolBlocks(content||"").trim()+(lastBadErrors.length?" توجه: بلوک ابزار خراب در پاسخ بود ("+lastBadErrors.join("؛ ")+") و اجرا نشد.":""),reasoning:reasoningAll.join("\n").trim(),stopped:false};}
-  async executeTool(name,args){args=args||{};if(name==="remember"){/* سقف حافظه (Finding 9): حداکثر ۵۰ واقعیت، هر کدام حداکثر ۲۰۰ کاراکتر، بدون تکراری؛ واقعیت جدیدِ بعد از سقف قدیمی‌ترین را بیرون می‌اندازد. */const res=addMemoryFact(this.memory,args.fact);if(res.added&&this.deps.saveMemory)this.deps.saveMemory(this.memory);return"در حافظه ذخیره شد.";}if(name==="get_time")return formatLocalTime();const map=toolsMap(this.deps),fn=map[name];if(!fn)return"ابزار ناشناخته: "+name;try{return await fn(args);}catch(exc){return"خطای ابزار "+name+": "+(exc&&exc.message?exc.message:String(exc));}}
+  async run(history,onEvent,shouldStop){
+    const emit=onEvent||(()=>{});
+    const messages=buildMessages(systemPrompt(this.settings.agent_name,this.memory),history||[]);
+    const reasoningAll=[];
+    let content="",lastBadErrors=[];
+    const lastUserText=((history||[]).filter(function(m){return m.role==="user";}).pop()||{}).content||"";
+    /* گیت ضد‌تنبلی + بازبین سخت‌گیر (همتا با اندروید): سؤال اطلاعاتی بدون
+       وب برگشت می‌خورد (یک بار)؛ پاسخ وب‌دار یک بار بازبینی می‌شود و اگر
+       ناقص بود یک دور اصلاح می‌گیرد. */
+    let usedWeb=false,nudged=false,verified=false;
+    const sources=[];
+    const stopped=function(){return shouldStop&&shouldStop();};
+    const stopResult=function(){return{answer:"⏹ متوقف شد."+(stripToolBlocks(content).trim()?"\n"+stripToolBlocks(content).trim():""),reasoning:reasoningAll.join("\n").trim(),stopped:true};};
+    for(let round=0;round<MAX_TOOL_ROUNDS;round++){
+      if(stopped())return{answer:"⏹ متوقف شد.",reasoning:reasoningAll.join("\n").trim(),stopped:true};
+      const res=await this.chatStream(messages,emit,shouldStop);
+      content=res.content||"";
+      if(res.reasoning)reasoningAll.push(res.reasoning);
+      if(stopped())return stopResult();
+      const blocks=extractToolBlocks(content);
+      if(!blocks.length){
+        const answer=content.trim();
+        if(answer&&!nudged&&!usedWeb&&looksFactualQuestion(lastUserText)){
+          nudged=true;
+          messages.push({role:"assistant",content});
+          messages.push({role:"user",content:"[دستور سیستمی] این یک سؤال اطلاعاتی است و هنوز هیچ جستجوی وبی انجام نشده. پاسخ از حافظه قبول نیست: اول با web_search یا web_research در وب تحقیق کن، بعد بر اساس نتایج واقعی پاسخ نهایی کامل را بنویس."});
+          continue;
+        }
+        if(answer&&!verified&&usedWeb){
+          verified=true;
+          emit("tool","verify");
+          let verdict=null;
+          try{
+            const vm=[{role:"system",content:VERIFY_PROMPT},{role:"user",content:"سؤال کاربر:\n"+lastUserText+"\n\nپاسخ پیش‌نویس:\n"+answer.slice(0,6000)+"\n\nمنابع استفاده‌شده:\n"+sources.join("\n")}];
+            const vr=await this.chatStream(vm,function(){},shouldStop);
+            verdict=(vr.content||"").trim();
+          }catch(_err){verdict=null;}
+          emit("tool_done","verify");
+          const gaps=parseVerifyVerdict(verdict);
+          if(gaps&&!stopped()){
+            messages.push({role:"assistant",content});
+            messages.push({role:"user",content:"[بازبینی پاسخ] پاسخ پیش‌نویس ناقص بود: "+gaps+" — پاسخ را کامل و دقیق اصلاح کن و دوباره با قالب نهایی بنویس."});
+            continue;
+          }
+        }
+        return{answer,reasoning:reasoningAll.join("\n").trim(),stopped:false};
+      }
+      const badBlocks=blocks.filter(function(b){return b.error;}),goodBlocks=blocks.filter(function(b){return !b.error;});
+      if(badBlocks.length)lastBadErrors=badBlocks.map(function(b){return b.error;});
+      if(!goodBlocks.length){/* همهٔ بلوک‌ها خراب‌اند: بی‌صدا تحویل نده؛ خطا را به مدل برگردان تا اصلاح کند. */messages.push({role:"assistant",content});messages.push({role:"user",content:"خطا در بلوک ابزار: "+badBlocks.map(function(b){return b.error;}).join("؛ ")+" — بلوک را اصلاح کن و دوباره فقط با بلوک معتبر بفرست."});continue;}
+      if(stopped())return stopResult();
+      messages.push({role:"assistant",content});
+      for(const b of goodBlocks){
+        if(stopped())return stopResult();
+        const name=(b.call&&b.call.name)||"",args=(b.call&&b.call.args)||{};
+        emit("tool",name);
+        let resultText;
+        try{resultText=await this.executeTool(name,args);}finally{emit("tool_done",name);}
+        if(name==="web_search"||name==="web_fetch"||name==="web_research"){
+          usedWeb=true;
+          const urls=String(resultText).match(/https?:\/\/[^\s)"\]]+/g)||[];
+          for(const u of urls.slice(0,6))if(sources.indexOf(u)===-1)sources.push(u);
+        }
+        messages.push({role:"user",content:"نتیجه ابزار "+name+":\n"+resultText});
+      }
+      if(badBlocks.length){/* دور مختلط: بلوک‌های معتبر اجرا شدند؛ فقط خطای بلوک(های) خراب به مدل برمی‌گردد تا همان‌ها را دوباره بفرستد. */messages.push({role:"user",content:"خطا در بلوک ابزار: "+badBlocks.map(function(b){return b.error;}).join("؛ ")+" — فقط بلوک خراب را اصلاح کن و دوباره بفرست."});}
+    }
+    return{answer:"به سقف دفعات استفاده از ابزار رسیدم؛ همین‌جا جمع‌بندی می‌کنم: "+stripToolBlocks(content||"").trim()+(lastBadErrors.length?" توجه: بلوک ابزار خراب در پاسخ بود ("+lastBadErrors.join("؛ ")+") و اجرا نشد.":""),reasoning:reasoningAll.join("\n").trim(),stopped:false};}  async executeTool(name,args){args=args||{};if(name==="remember"){/* سقف حافظه (Finding 9): حداکثر ۵۰ واقعیت، هر کدام حداکثر ۲۰۰ کاراکتر، بدون تکراری؛ واقعیت جدیدِ بعد از سقف قدیمی‌ترین را بیرون می‌اندازد. */const res=addMemoryFact(this.memory,args.fact);if(res.added&&this.deps.saveMemory)this.deps.saveMemory(this.memory);return"در حافظه ذخیره شد.";}if(name==="get_time")return formatLocalTime();/* تزریق تست: جستجوی وب جعلی بدون شبکه */if(name==="web_search"&&this.deps.webSearchImpl)return this.deps.webSearchImpl(args);const map=toolsMap(this.deps),fn=map[name];if(!fn)return"ابزار ناشناخته: "+name;try{return await fn(args);}catch(exc){return"خطای ابزار "+name+": "+(exc&&exc.message?exc.message:String(exc));}}
 }
 function formatLocalTime(){const d=new Date(),p=n=>(n<10?"0":"")+n;return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes())+":"+p(d.getSeconds());}
-function toolsMap(deps){const openPath=deps&&deps.openPath;return{web_search:a=>tools.toolWebSearch(a),web_fetch:a=>tools.toolWebFetch(a),generate_image:a=>tools.toolGenerateImage(a,openPath),run_python:a=>tools.toolRunPython(a,deps&&deps.pythonGate),write_file:a=>tools.toolWriteFile(a),read_file:a=>tools.toolReadFile(a),get_weather:a=>tools.toolGetWeather(a),get_exchange_rate:a=>tools.toolExchangeRate(a),wikipedia_summary:a=>tools.toolWikipedia(a),calculate:a=>tools.toolCalculate(a),unit_convert:a=>tools.toolUnitConvert(a),get_crypto_price:a=>tools.toolCryptoPrice(a),create_qr:a=>tools.toolCreateQr(a,openPath)};}
-module.exports={APP_NAME:"Aura",APP_VERSION, POLLINATIONS_CHAT,POLLINATIONS_MODEL,FALLBACK_CHAT,FALLBACK_MODEL,MAX_TOOL_ROUNDS,HTTP_TIMEOUT,TOOL_BLOCK_RE,extractToolBlocks,stripToolBlocks,systemPrompt,consumeSseLines,formatLocalTime,requestHeaders,Agent};
+function toolsMap(deps){const openPath=deps&&deps.openPath;return{web_search:a=>tools.toolWebSearch(a),web_research:a=>tools.toolWebResearch(a),web_fetch:a=>tools.toolWebFetch(a),generate_image:a=>tools.toolGenerateImage(a,openPath),run_python:a=>tools.toolRunPython(a,deps&&deps.pythonGate),write_file:a=>tools.toolWriteFile(a),read_file:a=>tools.toolReadFile(a),get_weather:a=>tools.toolGetWeather(a),get_exchange_rate:a=>tools.toolExchangeRate(a),wikipedia_summary:a=>tools.toolWikipedia(a),calculate:a=>tools.toolCalculate(a),unit_convert:a=>tools.toolUnitConvert(a),get_crypto_price:a=>tools.toolCryptoPrice(a),create_qr:a=>tools.toolCreateQr(a,openPath)};}
+module.exports={APP_NAME:"Aura",APP_VERSION, POLLINATIONS_CHAT,POLLINATIONS_MODEL,FALLBACK_CHAT,FALLBACK_MODEL,MAX_TOOL_ROUNDS,HTTP_TIMEOUT,TOOL_BLOCK_RE,extractToolBlocks,stripToolBlocks,systemPrompt,looksFactualQuestion,parseVerifyVerdict,VERIFY_PROMPT,consumeSseLines,formatLocalTime,requestHeaders,Agent};

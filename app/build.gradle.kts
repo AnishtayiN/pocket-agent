@@ -14,8 +14,8 @@ android {
         applicationId = "com.anishtayin.pocketagent"
         minSdk = 24
         targetSdk = 34
-        versionCode = 20
-        versionName = "9.8.0"
+        versionCode = 21
+        versionName = "9.9.0"
         ndk {
             abiFilters += "arm64-v8a"
         }

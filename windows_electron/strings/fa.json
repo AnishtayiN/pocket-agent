@@ -1,11 +1,18 @@
 {
   "_meta": {
     "doNotEdit": "Do not edit generated files by hand — edit this file, then run scripts/sync-strings.py.",
-    "generated": ["app/src/main/java/com/anishtayin/pocketagent/SharedStrings.kt", "legacy/strings_fa.py"],
+    "generated": [
+      "app/src/main/java/com/anishtayin/pocketagent/SharedStrings.kt",
+      "legacy/strings_fa.py"
+    ],
     "note": "Single source of truth for Persian strings verified identical in at least two runtimes (Electron JS + legacy Python + Android Kotlin). Only the JS runtime reads this file at runtime (Node loader + bootstrap IPC). The Kotlin and Python files below are generated canonical references, NOT live rewires: Android's live table stays in ToolExecutor.label() and legacy Python's live table stays in TOOL_LABELS in pocket_agent.py."
   },
-  "app": { "name": "آورا" },
-  "status": { "thinking": "در حال فکر کردن…" },
+  "app": {
+    "name": "آورا"
+  },
+  "status": {
+    "thinking": "در حال فکر کردن…"
+  },
   "toolLabels": {
     "calculate": "ماشین‌حساب",
     "create_qr": "ساخت QR کد",
@@ -18,7 +25,9 @@
     "remember": "ذخیره در حافظه",
     "run_python": "اجرای کد پایتون",
     "unit_convert": "تبدیل واحد",
+    "verify": "بازبینی پاسخ",
     "web_fetch": "خواندن صفحه",
+    "web_research": "تحقیق عمیق وب",
     "web_search": "جستجوی وب",
     "wikipedia_summary": "ویکی‌پدیا",
     "write_file": "ذخیره فایل"

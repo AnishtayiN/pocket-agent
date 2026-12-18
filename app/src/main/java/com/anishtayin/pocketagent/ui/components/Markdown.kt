@@ -10,13 +10,16 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -31,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -39,6 +43,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -120,12 +125,93 @@ private fun HeadingText(text: String, level: Int) {
         2 -> MaterialTheme.typography.titleMedium
         else -> MaterialTheme.typography.titleSmall
     }
-    Text(
-        text = parseInline(text),
-        style = style,
-        fontWeight = FontWeight.ExtraBold,
-        color = p.text
-    )
+    if (level <= 2) {
+        // v9.9: headings read as sections — aurora bar + gradient ink
+        Row(
+            modifier = Modifier.height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(p.accent)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = parseInline(text),
+                style = style.merge(TextStyle(brush = p.accent)),
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+    } else {
+        Text(
+            text = parseInline(text),
+            style = style,
+            fontWeight = FontWeight.ExtraBold,
+            color = p.text
+        )
+    }
+}
+
+private fun isTableRow(line: String) =
+    line.startsWith("|") && line.endsWith("|") && line.length > 2
+
+private fun isTableSeparator(line: String) =
+    isTableRow(line) && line.drop(1).dropLast(1).all { it == '-' || it == ':' || it == '|' || it == ' ' }
+
+private fun tableCells(line: String): List<String> =
+    line.drop(1).dropLast(1).split("|").map { it.trim() }
+
+/** Markdown table → glass grid: gradient header row, hairline separators,
+ *  alternating row tint. Cells wrap; the whole table scrolls horizontally
+ *  when it is wider than the bubble. */
+@Composable
+private fun TableBlock(rows: List<List<String>>) {
+    val p = LocalPalette.current
+    if (rows.isEmpty()) return
+    val cols = rows.maxOf { it.size }
+    val scroll = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(p.softFill)
+            .horizontalScroll(scroll)
+    ) {
+        rows.forEachIndexed { ri, row ->
+            val header = ri == 0
+            Row(
+                modifier = Modifier
+                    .background(
+                        if (header) Brush.linearGradient(
+                            listOf(p.accent2.copy(alpha = 0.22f), p.accent3.copy(alpha = 0.16f))
+                        ) else if (ri % 2 == 0) Brush.linearGradient(
+                            listOf(p.hairline.copy(alpha = 0.25f), p.hairline.copy(alpha = 0.25f))
+                        ) else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
+                    )
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (ci in 0 until cols) {
+                    val cell = row.getOrElse(ci) { "" }
+                    Text(
+                        text = parseInline(cell),
+                        style = if (header) MaterialTheme.typography.labelMedium
+                        else MaterialTheme.typography.bodySmall,
+                        fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
+                        color = if (header) p.text else p.text,
+                        modifier = Modifier.width(150.dp)
+                    )
+                    if (ci < cols - 1) Spacer(Modifier.width(10.dp))
+                }
+            }
+            if (ri < rows.size - 1) {
+                Box(Modifier.fillMaxWidth().height(1.dp).background(p.hairline))
+            }
+        }
+    }
 }
 
 @Composable
@@ -152,9 +238,22 @@ private fun MarkdownBlocks(text: String) {
                         Modifier
                             .fillMaxWidth()
                             .height(1.dp)
-                            .background(p.hairline)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, p.accent2.copy(alpha = 0.6f), Color.Transparent)
+                                )
+                            )
                     )
                     i++
+                }
+                isTableRow(line) -> {
+                    val rows = mutableListOf<List<String>>()
+                    while (i < lines.size && isTableRow(lines[i].trim())) {
+                        val l = lines[i].trim()
+                        if (!isTableSeparator(l)) rows.add(tableCells(l))
+                        i++
+                    }
+                    TableBlock(rows)
                 }
                 isBullet(line) || isNumbered(line) -> {
                     val items = mutableListOf<String>()
@@ -167,13 +266,14 @@ private fun MarkdownBlocks(text: String) {
                     items.forEach { item ->
                         if (isBullet(item)) {
                             Row {
-                                Text(
-                                    text = "•",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = p.accent2
+                                Box(
+                                    modifier = Modifier
+                                        .padding(top = 7.dp)
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(p.accent)
                                 )
-                                Spacer(Modifier.width(7.dp))
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = parseInline(item.drop(2).trim()),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -183,14 +283,23 @@ private fun MarkdownBlocks(text: String) {
                             }
                         } else {
                             val marker = item.takeWhile { it.isDigit() || it == '.' || it == ')' }
+                            val number = marker.filter { it.isDigit() }
                             Row {
-                                Text(
-                                    text = marker,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = p.accent2
-                                )
-                                Spacer(Modifier.width(7.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(p.accent),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = number,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = parseInline(item.drop(marker.length).trim()),
                                     style = MaterialTheme.typography.bodyMedium,
@@ -202,18 +311,28 @@ private fun MarkdownBlocks(text: String) {
                     }
                 }
                 line.startsWith("> ") -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(p.softFill)
-                            .padding(horizontal = 10.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            text = parseInline(line.drop(2)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = p.muted
+                    Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(p.accent)
                         )
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(p.softFill)
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = parseInline(line.drop(2)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = p.muted
+                            )
+                        }
                     }
                     i++
                 }
@@ -223,7 +342,7 @@ private fun MarkdownBlocks(text: String) {
                     while (i < lines.size) {
                         val next = lines[i].trim()
                         if (next.isBlank() || next.startsWith("#") || isBullet(next) ||
-                            isNumbered(next) || next.startsWith("> ") ||
+                            isNumbered(next) || next.startsWith("> ") || isTableRow(next) ||
                             next == "---" || next == "***"
                         ) break
                         para.append(' ').append(next)
@@ -364,15 +483,23 @@ private fun CodeBlock(raw: String) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+                .background(Color(0xFF101A33))
+                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = lang,
-                color = Color(0xFF7DD3FC),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.weight(1f)
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0xFF1B2440))
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = lang,
+                    color = Color(0xFF7DD3FC),
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+            Spacer(Modifier.weight(1f))
             IconButton(
                 onClick = { clipboard.setText(AnnotatedString(code)) },
                 modifier = Modifier.size(30.dp)
@@ -385,6 +512,16 @@ private fun CodeBlock(raw: String) {
                 )
             }
         }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF22D3EE), Color(0xFF818CF8), Color(0xFFC084FC))
+                    )
+                )
+        )
         Box(
             modifier = Modifier
                 .horizontalScroll(codeScroll)

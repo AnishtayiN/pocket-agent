@@ -31,7 +31,9 @@ STRINGS_FA = {
         "remember": "ذخیره در حافظه",
         "run_python": "اجرای کد پایتون",
         "unit_convert": "تبدیل واحد",
+        "verify": "بازبینی پاسخ",
         "web_fetch": "خواندن صفحه",
+        "web_research": "تحقیق عمیق وب",
         "web_search": "جستجوی وب",
         "wikipedia_summary": "ویکی‌پدیا",
         "write_file": "ذخیره فایل"

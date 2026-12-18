@@ -126,23 +126,67 @@ function createMascot(canvas, options) {
   highlight2.scale.set(1, 0.7, 0.5);
   bodyGroup.add(highlight2);
 
-  /* --- چشم‌ها: کرهٔ تیرهٔ براق + عنبیهٔ نورانی + مردمکِ متحرک + دو هایلایت ---
+  /* --- چشم‌ها v9.9: کرهٔ تیرهٔ بزرگ‌تر + عنبیهٔ دو‌رنگ + مردمکِ متحرک +
+     برقِ ستاره‌ای + گونه‌های گل‌گون — همان چهرهٔ «ستاره‌چشم» اندروید.
      مردمک‌ها گروه «نگاه» را می‌سازند؛ گروه نگاه روی کرهٔ چشم جابه‌جا می‌شود و
-     همین است که کاراکتر را «زنده و نگاه‌کننده» نشان می‌دهد. هایلایت‌ها ثابت
-     می‌مانند (بازتاب نور) تا چشم، شیشه‌ای به نظر برسد. */
+     همین است که کاراکتر را «زنده و نگاه‌کننده» نشان می‌دهد. */
   const eyeMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color("#0B1024"), roughness: 0.06, clearcoat: 1,
   });
   const irisMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#22D3EE") });
+  const irisMat2 = new THREE.MeshBasicMaterial({ color: new THREE.Color("#818CF8") });
   const pupilMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#05070F") });
   const sparkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#FFFFFF") });
   const inkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#0B1024") });
 
-  const eyeGeo = new THREE.SphereGeometry(0.25, 28, 28);
-  const irisGeo = new THREE.SphereGeometry(0.135, 20, 20);
-  const pupilGeo = new THREE.SphereGeometry(0.078, 16, 16);
-  const sparkGeo = new THREE.SphereGeometry(0.05, 12, 12);
-  const sparkGeo2 = new THREE.SphereGeometry(0.024, 10, 10);
+  const eyeGeo = new THREE.SphereGeometry(0.28, 28, 28);
+  const irisGeo = new THREE.SphereGeometry(0.185, 20, 20);
+  const irisGeo2 = new THREE.SphereGeometry(0.12, 16, 16);
+  const pupilGeo = new THREE.SphereGeometry(0.095, 16, 16);
+  const sparkGeo2 = new THREE.SphereGeometry(0.03, 10, 10);
+
+  /* برق ستاره‌ای: بافت چهار‌پر روی canvas — امضای چهرهٔ جدید */
+  function makeStarTexture() {
+    const size = 64;
+    const cv = document.createElement("canvas");
+    cv.width = size; cv.height = size;
+    const ctx = cv.getContext("2d");
+    const c = size / 2, R = size * 0.46, k = R * 0.18;
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath();
+    ctx.moveTo(c, c - R);
+    ctx.quadraticCurveTo(c + k, c - k, c + R, c);
+    ctx.quadraticCurveTo(c + k, c + k, c, c + R);
+    ctx.quadraticCurveTo(c - k, c + k, c - R, c);
+    ctx.quadraticCurveTo(c - k, c - k, c, c - R);
+    ctx.closePath();
+    ctx.fill();
+    return new THREE.CanvasTexture(cv);
+  }
+  const starTex = makeStarTexture();
+
+  /* گونه‌های گل‌گون: هالهٔ صورتی نرم روی گونه‌ها */
+  function makeBlushTexture() {
+    const size = 64;
+    const cv = document.createElement("canvas");
+    cv.width = size; cv.height = size;
+    const ctx = cv.getContext("2d");
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    grad.addColorStop(0, "rgba(249,168,212,0.5)");
+    grad.addColorStop(1, "rgba(249,168,212,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    return new THREE.CanvasTexture(cv);
+  }
+  const blushTex = makeBlushTexture();
+  [-0.78, 0.78].forEach(function (x) {
+    const blush = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: blushTex, transparent: true, opacity: 0.85, depthWrite: false,
+    }));
+    blush.scale.set(0.5, 0.32, 1);
+    blush.position.set(x, -0.12, 1.30);
+    bodyGroup.add(blush);
+  });
 
   const eyes = [];
   function makeEye(x) {
@@ -150,26 +194,33 @@ function createMascot(canvas, options) {
     root.position.set(x, 0.30, 1.38);
 
     const ball = new THREE.Mesh(eyeGeo, eyeMat);
-    ball.scale.set(1, 1.16, 0.55);
+    ball.scale.set(0.86, 1.24, 0.55);
     root.add(ball);
 
-    /* گروه نگاه: عنبیه + مردمک با هم حرکت می‌کنند */
+    /* گروه نگاه: عنبیهٔ دو‌رنگ + مردمک با هم حرکت می‌کنند */
     const gaze = new THREE.Group();
     const iris = new THREE.Mesh(irisGeo, irisMat);
-    iris.position.z = 0.115;
+    iris.position.z = 0.13;
     iris.scale.set(1, 1, 0.3);
     gaze.add(iris);
+    const iris2 = new THREE.Mesh(irisGeo2, irisMat2);
+    iris2.position.set(0, -0.045, 0.15);
+    iris2.scale.set(1, 1, 0.3);
+    gaze.add(iris2);
     const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-    pupil.position.z = 0.14;
+    pupil.position.z = 0.17;
     pupil.scale.set(1, 1, 0.3);
     gaze.add(pupil);
     root.add(gaze);
 
-    const spark = new THREE.Mesh(sparkGeo, sparkMat);
-    spark.position.set(0.07, 0.085, 0.17);
+    const spark = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: starTex, transparent: true, opacity: 0.95, depthWrite: false,
+    }));
+    spark.scale.set(0.17, 0.17, 1);
+    spark.position.set(0.075, 0.10, 0.20);
     root.add(spark);
     const spark2 = new THREE.Mesh(sparkGeo2, sparkMat);
-    spark2.position.set(-0.065, -0.055, 0.17);
+    spark2.position.set(-0.07, -0.075, 0.19);
     root.add(spark2);
 
     bodyGroup.add(root);
@@ -190,7 +241,8 @@ function createMascot(canvas, options) {
     brows.push({ mesh: brow, baseX: x, side: x < 0 ? -1 : 1 });
   });
 
-  /* --- دهان: سه حالت (لبخند / دایرهٔ صوتی / خط صاف) --- */
+  /* --- دهان v9.9: لبخند / دایرهٔ صوتی با زبان / خط صاف + لبخند باز شادی --- */
+  const tongueMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#F472B6") });
   const smile = new THREE.Mesh(
     new THREE.TorusGeometry(0.34, 0.045, 12, 32, Math.PI * 0.75),
     inkMat
@@ -206,6 +258,25 @@ function createMascot(canvas, options) {
   mouthO.position.set(0, -0.46, 1.42);
   mouthO.visible = false;
   bodyGroup.add(mouthO);
+
+  /* زبانِ کوچک داخل دایرهٔ صوتی */
+  const tongueO = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), tongueMat);
+  tongueO.position.set(0, -0.50, 1.43);
+  tongueO.scale.set(1, 0.7, 0.4);
+  tongueO.visible = false;
+  bodyGroup.add(tongueO);
+
+  /* لبخند باز شادی (success): نیم‌بیضی تیره + زبان صورتی */
+  const openSmile = new THREE.Mesh(new THREE.SphereGeometry(0.22, 20, 20), inkMat);
+  openSmile.position.set(0, -0.44, 1.41);
+  openSmile.scale.set(1, 0.62, 0.3);
+  openSmile.visible = false;
+  bodyGroup.add(openSmile);
+  const tongueSmile = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 14), tongueMat);
+  tongueSmile.position.set(0, -0.50, 1.44);
+  tongueSmile.scale.set(1, 0.55, 0.3);
+  tongueSmile.visible = false;
+  bodyGroup.add(tongueSmile);
 
   const mouthFlat = new THREE.Mesh(
     new THREE.SphereGeometry(0.2, 16, 16),
@@ -441,17 +512,22 @@ function createMascot(canvas, options) {
       b.mesh.rotation.z += ((b.side * browTilt) - b.mesh.rotation.z) * 0.12;
     });
 
-    /* دهان: لبخند / دایرهٔ صوتی / خط صاف */
+    /* دهان: لبخند / دایرهٔ صوتی با زبان / لبخند باز شادی / خط صاف */
     const talking = listening || speaking;
-    const openMouth = talking || (success && Math.sin(t * 9) > 0.2);
-    smile.visible = !openMouth && !error && !sleep;
-    mouthFlat.visible = !openMouth && (error || sleep);
+    const openMouth = talking;
+    const happyMouth = success && !openMouth;
+    smile.visible = !openMouth && !happyMouth && !error && !sleep;
+    mouthFlat.visible = !openMouth && !happyMouth && (error || sleep);
     mouthO.visible = openMouth;
+    tongueO.visible = openMouth;
+    openSmile.visible = happyMouth;
+    tongueSmile.visible = happyMouth;
     if (openMouth) {
       const voice = listening
         ? 0.75 + state.amplitude * 0.9
         : 0.8 + Math.abs(Math.sin(t * 9)) * 0.55;
       mouthO.scale.set(0.85 + voice * 0.25, 0.7 + voice * 0.7, 1);
+      tongueO.scale.set(0.85 + voice * 0.2, 0.5 + voice * 0.4, 0.4);
     }
 
     /* حلقه‌ها: سرعت بر اساس حالت + تپش هاله */
@@ -552,6 +628,7 @@ function createMascot(canvas, options) {
        تکرار را از ابتدا بی‌اثر می‌کند. */
     const seenGeometries = new Set();
     const seenMaterials = new Set();
+    const seenTextures = new Set();
     scene.traverse(function (obj) {
       if (obj.geometry && !seenGeometries.has(obj.geometry)) {
         seenGeometries.add(obj.geometry);
@@ -561,7 +638,12 @@ function createMascot(canvas, options) {
       mats.forEach(function (m) {
         if (seenMaterials.has(m)) return;
         seenMaterials.add(m);
-        if (m.map) m.map.dispose();
+        /* بافت‌های مشترک (ستارهٔ برق، گونهٔ گل‌گون) بین چند متریال‌اند:
+           هر بافت فقط یک بار dispose شود. */
+        if (m.map && !seenTextures.has(m.map)) {
+          seenTextures.add(m.map);
+          m.map.dispose();
+        }
         m.dispose();
       });
     });

@@ -2,8 +2,8 @@
 /*
  * تست رشته‌های مشترک فارسی (Finding 36, P3):
  * windows_electron/strings/fa.json تنها منبع حقیقت برای رشته‌هایی است که
- * در دست‌کم دو ران‌تایم یکسان‌اند (۱۵ برچسب ابزار: ۱۱ مشترک JS و پایتونِ
- * قدیمی + ۴ ابزار جدید v9.6.0 مشترک JS و اندروید، نام «آورا»، وضعیت
+ * در دست‌کم دو ران‌تایم یکسان‌اند (۱۷ برچسب ابزار: ۱۱ مشترک JS و پایتونِ
+ * قدیمی + ۴ ابزار جدید v9.6.0 مشترک JS و اندروید + ۲ برچسب v9.9.0 (بازبینی پاسخ و تحقیق عمیق وب)، نام «آورا»، وضعیت
  * «در حال فکر کردن…»). ران‌تایم JS در زمان
  * اجرا از همین فایل می‌خواند (لودر Node + IPC bootstrap)؛ فایل‌های
  * تولیدشدهٔ Kotlin و Python فقط مرجعِ متعارفِ کامیت‌شده‌اند، نه سیم‌کشیِ
@@ -60,6 +60,8 @@ const EXPECTED_LABELS = {
   wikipedia_summary: "ویکی‌پدیا",
   remember: "ذخیره در حافظه",
   get_time: "ساعت",
+  verify: "بازبینی پاسخ",
+  web_research: "تحقیق عمیق وب",
 };
 
 let passed = 0;
@@ -438,7 +440,7 @@ function runGenerator(kotlinOut, pythonOut) {
 
 async function main() {
   /* --- لودر Node --- */
-  await ok("loader: ۱۵ برچسب ابزار را دقیقاً برابر fa.json برمی‌گرداند", async function () {
+  await ok("loader: ۱۷ برچسب ابزار را دقیقاً برابر fa.json برمی‌گرداند", async function () {
     const { loadStrings } = require("../src/lib/strings");
     const data = loadStrings();
     assert.deepStrictEqual(data.toolLabels, EXPECTED_LABELS, "برچسب‌ها باید عین fa.json باشند");
@@ -530,7 +532,7 @@ async function main() {
   });
 
   /* --- فرایند اصلی: bootstrap --- */
-  await ok("main: bootstrap فیلد toolLabels را با ۱۵ برچسب fa.json برمی‌گرداند", async function () {
+  await ok("main: bootstrap فیلد toolLabels را با ۱۷ برچسب fa.json برمی‌گرداند", async function () {
     const m = loadMain();
     assert.ok(typeof m.handlers["bootstrap"] === "function", "هندلر bootstrap باید ثبت شده باشد");
     const res = await m.handlers["bootstrap"](m.event);

@@ -731,3 +731,36 @@ body.unfocused .mascot-hero { animation-play-state: paused; }
   .aurora-ribbon, .meteor, .mascot-hero, .composer.focused::before { animation: none !important; }
   .meteor { opacity: 0 !important; }
 }
+
+/* ------------------------------------------------------------
+   v9.9.0 — پاسخ‌های خفن‌تر: تیترهای شفقی، جدول‌های شیشه‌ای،
+   نقل‌قول با نوار accent (همتا با رندر اندروید)
+   ------------------------------------------------------------ */
+.bubble-agent h1, .bubble-agent h2 {
+  position: relative;
+  padding-right: 12px;
+  background: linear-gradient(90deg, var(--accent1), var(--accent2), var(--accent3));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.bubble-agent h1::before, .bubble-agent h2::before {
+  content: ""; position: absolute; right: 0; top: 15%; bottom: 15%; width: 3px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, var(--accent1), var(--accent3));
+}
+.bubble-agent h3 { color: var(--accent1); }
+.bubble-agent table { border-radius: 12px; overflow: hidden; border: 1px solid var(--hair); }
+.bubble-agent th {
+  background: linear-gradient(135deg, rgba(129, 140, 248, 0.22), rgba(192, 132, 252, 0.16));
+  color: #fff;
+}
+.bubble-agent tr:nth-child(even) td { background: rgba(29, 39, 64, 0.25); }
+.bubble-agent blockquote {
+  border-right: 3px solid transparent;
+  border-image: linear-gradient(180deg, var(--accent1), var(--accent3)) 1;
+  background: rgba(129, 140, 248, 0.08);
+}
+.bubble-agent hr {
+  border: none; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(129, 140, 248, 0.6), transparent);
+}
+.bubble-agent li::marker { color: var(--accent2); }

@@ -159,6 +159,13 @@ class FakeElement {
     return {
       createRadialGradient: function () { return { addColorStop: function () {} }; },
       fillRect: function () {},
+      /* v9.9: بافت ستاره‌ای و گونهٔ گل‌گون از مسیر canvas استفاده می‌کنند */
+      beginPath: function () {},
+      moveTo: function () {},
+      quadraticCurveTo: function () {},
+      closePath: function () {},
+      fill: function () {},
+      fillStyle: "",
     };
   }
   getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100 }; }

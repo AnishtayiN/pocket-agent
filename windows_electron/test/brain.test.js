@@ -8,6 +8,8 @@ const assert = require("assert");
 const {
   TOOL_BLOCK_RE,
   systemPrompt,
+  looksFactualQuestion,
+  parseVerifyVerdict,
   consumeSseLines,
   formatLocalTime,
   Agent,
@@ -337,6 +339,94 @@ async function main() {
     assert.ok(sent.length <= 61, "sent=" + sent.length);
     const histChars = sent.slice(1).reduce(function (s, m) { return s + (m.content || "").length; }, 0);
     assert.ok(histChars <= HISTORY_CHAR_BUDGET, "chars=" + histChars);
+  });
+
+  /* --- v9.9.0: گیت ضد‌تنبلی + بازبین سخت‌گیر (همتا با اندروید) --- */
+  ok("looksFactualQuestion: سؤال اطلاعاتی آری، کد و احوال‌پرسی نه", function () {
+    assert.strictEqual(looksFactualQuestion("قیمت دلار امروز چنده؟"), true);
+    assert.strictEqual(looksFactualQuestion("چرا آسمان آبی است؟"), true);
+    assert.strictEqual(looksFactualQuestion("یه کد پایتون بنویس"), false);
+    assert.strictEqual(looksFactualQuestion("سلام"), false);
+    assert.strictEqual(looksFactualQuestion(""), false);
+  });
+  ok("parseVerifyVerdict: کامل → null، ناقص → کاستی", function () {
+    assert.strictEqual(parseVerifyVerdict("کامل"), null);
+    assert.strictEqual(parseVerifyVerdict(null), null);
+    assert.strictEqual(parseVerifyVerdict("هر چیز دیگر"), null);
+    assert.strictEqual(parseVerifyVerdict("ناقص: منبع کم است"), "منبع کم است");
+    assert.ok(parseVerifyVerdict("ناقص").length > 0);
+  });
+
+  function sseText(text) {
+    return sseResponse([
+      'data: {"choices":[{"delta":{"content":' + JSON.stringify(text) + '}}]}',
+      "data: [DONE]",
+    ]);
+  }
+
+  await okAsync("گیت ضد‌تنبلی: سؤال اطلاعاتی بدون وب یک بار برگشت می‌خورد", async function () {
+    let call = 0;
+    const bodies = [];
+    const fetchImpl = function (url, opts) {
+      call += 1;
+      bodies.push(JSON.parse(opts.body).messages);
+      return Promise.resolve(call === 1 ? sseText("جواب از حافظه") : sseText("جواب کامل با منبع"));
+    };
+    const agent = new Agent({ agent_name: "آورا" }, [], { fetchImpl: fetchImpl });
+    const res = await agent.run([{ role: "user", content: "پایتخت فرانسه کجاست؟" }]);
+    assert.strictEqual(call, 2);
+    assert.strictEqual(res.answer, "جواب کامل با منبع");
+    const second = bodies[1];
+    assert.ok(second[second.length - 1].content.indexOf("[دستور سیستمی]") === 0);
+  });
+
+  await okAsync("گیت ضد‌تنبلی فقط یک بار است و احوال‌پرسی را نمی‌گیرد", async function () {
+    let call = 0;
+    const fetchImpl = function () { call += 1; return Promise.resolve(sseText("سلام! چطوری؟")); };
+    const agent = new Agent({ agent_name: "آورا" }, [], { fetchImpl: fetchImpl });
+    const res = await agent.run([{ role: "user", content: "سلام" }]);
+    assert.strictEqual(call, 1);
+    assert.strictEqual(res.answer, "سلام! چطوری؟");
+  });
+
+  await okAsync("بازبین: پاسخ وب‌دار یک بار بررسی می‌شود و «کامل» یعنی تحویل", async function () {
+    const toolLine = 'data: {"choices":[{"delta":{"content":"```tool\\n{\\"name\\": \\"web_search\\", \\"args\\": {\\"query\\": \\"x\\"}}\\n```"}}]}';
+    let call = 0;
+    const fetchImpl = function () {
+      call += 1;
+      if (call === 1) return Promise.resolve(sseResponse([toolLine, "data: [DONE]"]));
+      if (call === 2) return Promise.resolve(sseText("پاسخ نهایی https://example.com/a"));
+      return Promise.resolve(sseText("کامل"));
+    };
+    const agent = new Agent({ agent_name: "آورا" }, [], {
+      fetchImpl: fetchImpl,
+      webSearchImpl: function () { return Promise.resolve("1. t\nhttps://example.com/a\nsnippet"); },
+    });
+    const events = [];
+    const res = await agent.run([{ role: "user", content: "x چیست؟" }], function (k, p) { events.push(k + ":" + p); });
+    assert.strictEqual(res.answer, "پاسخ نهایی https://example.com/a");
+    assert.ok(events.indexOf("tool:verify") !== -1);
+    assert.ok(events.indexOf("tool_done:verify") !== -1);
+    assert.strictEqual(call, 3);
+  });
+
+  await okAsync("بازبین: «ناقص» یک دور اصلاح می‌گیرد", async function () {
+    const toolLine = 'data: {"choices":[{"delta":{"content":"```tool\\n{\\"name\\": \\"web_search\\", \\"args\\": {\\"query\\": \\"x\\"}}\\n```"}}]}';
+    let call = 0;
+    const fetchImpl = function () {
+      call += 1;
+      if (call === 1) return Promise.resolve(sseResponse([toolLine, "data: [DONE]"]));
+      if (call === 2) return Promise.resolve(sseText("پاسخ ناقص اولیه"));
+      if (call === 3) return Promise.resolve(sseText("ناقص: بخش دوم جا افتاده"));
+      return Promise.resolve(sseText("پاسخ کامل اصلاح‌شده"));
+    };
+    const agent = new Agent({ agent_name: "آورا" }, [], {
+      fetchImpl: fetchImpl,
+      webSearchImpl: function () { return Promise.resolve("1. t\nhttps://example.com/a\nsnippet"); },
+    });
+    const res = await agent.run([{ role: "user", content: "x چیست؟" }]);
+    assert.strictEqual(res.answer, "پاسخ کامل اصلاح‌شده");
+    assert.strictEqual(call, 4);
   });
 
   console.log("\nنتیجه: " + passed + " تست سبز");

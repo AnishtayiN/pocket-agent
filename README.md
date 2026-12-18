@@ -6,20 +6,20 @@
 تأیید خودتان — کد پایتون اجرا کند. رابط کاربری فارسی و راست‌به‌چپ است و زبان
 پیش‌فرض برنامه `fa` است.
 
-> **نسخهٔ فعلی: 9.8.0** — شمارهٔ نسخه در
-> `windows_electron/package.json` و `app/build.gradle.kts` روی 9.8.0 قفل شده است.
+> **نسخهٔ فعلی: 9.9.0** — شمارهٔ نسخه در
+> `windows_electron/package.json` و `app/build.gradle.kts` روی 9.9.0 قفل شده است.
 
 ## نصب
 
 ### ویندوز
 
-1. از صفحهٔ Releases مخزن، فایل نصب‌کنندهٔ ویندوز (`Aura-Setup-v9.8.0.exe`)
-   یا نسخهٔ قابل‌حمل (`Aura-Portable-v9.8.0.exe`) را دانلود و اجرا کنید.
+1. از صفحهٔ Releases مخزن، فایل نصب‌کنندهٔ ویندوز (`Aura-Setup-v9.9.0.exe`)
+   یا نسخهٔ قابل‌حمل (`Aura-Portable-v9.9.0.exe`) را دانلود و اجرا کنید.
 2. یا از روی سورس اجرا کنید (به بخش «ساخت از روی سورس» نگاه کنید).
 
 ### اندروید
 
-1. فایل APK نسخهٔ 9.8.0 را از صفحهٔ Releases دانلود کنید.
+1. فایل APK نسخهٔ 9.9.0 را از صفحهٔ Releases دانلود کنید.
 2. روی گوشی نصب کنید. اندروید ۷ به بالا پشتیبانی می‌شود (`minSdk = 24`).
 
 > **فقط پردازندهٔ ۶۴ بیتی ARM:** این APK فقط روی گوشی‌های ۶۴ بیتی ARM
@@ -195,7 +195,7 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 ## English summary
 
 **Aura** is a Persian-first personal AI assistant for Windows (Electron) and
-Android (Kotlin + Jetpack Compose), version 9.8.0. It chats, searches the web,
+Android (Kotlin + Jetpack Compose), version 9.9.0. It chats, searches the web,
 fetches pages, generates images, checks weather and exchange rates, reads and
 writes files in its workspace, calculates math offline, converts units, checks live crypto prices, makes QR codes, and runs Python code — on Windows only after
 your explicit confirmation, and only if Python 3 is installed on the system.
