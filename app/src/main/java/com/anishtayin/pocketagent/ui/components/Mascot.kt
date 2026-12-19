@@ -411,6 +411,45 @@ internal fun AuraOrb(
             val ink = Color(0xFF0B1024)
             val pink = Color(0xFFF9A8D4)
 
+            // ==== NOVA v9.11 — cosmic ambience =============================
+            // soft aurora halo behind the whole character (drawn first, so
+            // everything sits inside it)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        haloColor.copy(alpha = if (eff == OrbMode.Sleep) 0.16f else 0.34f),
+                        haloColor.copy(alpha = 0.10f),
+                        Color.Transparent
+                    ),
+                    center = headC, radius = r * 1.55f
+                ),
+                radius = r * 1.55f, center = headC
+            )
+            // five twinkling mini-stars drifting around the head — fixed
+            // positions, alpha waves at different phases so they never blink
+            // in sync (breath doubles as the time phase here)
+            for (i in 0..4) {
+                val ang = i * 1.42f + 0.6f
+                val dist = r * (1.02f + (i % 3) * 0.14f)
+                val sx = headC.x + cos(ang) * dist
+                val sy = headC.y + sin(ang) * dist * 0.82f
+                val tw = sin(breath * 4.1f + i * 2.2f) * 0.5f + 0.5f
+                val sgr = r * (0.028f + tw * 0.016f)
+                starPath.rewind()
+                starPath.moveTo(sx, sy - sgr)
+                starPath.quadraticBezierTo(sx + sgr * 0.18f, sy - sgr * 0.18f, sx + sgr, sy)
+                starPath.quadraticBezierTo(sx + sgr * 0.18f, sy + sgr * 0.18f, sx, sy + sgr)
+                starPath.quadraticBezierTo(sx - sgr * 0.18f, sy + sgr * 0.18f, sx - sgr, sy)
+                starPath.quadraticBezierTo(sx - sgr * 0.18f, sy - sgr * 0.18f, sx, sy - sgr)
+                starPath.close()
+                drawPath(
+                    starPath,
+                    _mixCompat(p.accent1, Color.White, 0.5f).copy(
+                        alpha = 0.18f + tw * 0.5f
+                    )
+                )
+            }
+
             // tail — a tapering glow-chain curving up behind the body,
             // swaying with the breath (faster while thinking)
             val sway = sin(breath * 0.9f) * r * 0.07f
@@ -540,6 +579,37 @@ internal fun AuraOrb(
                 starPath.close()
                 drawPath(starPath, Color.White.copy(alpha = 0.85f))
             }
+            // rim light — a thin luminous crescent hugging the upper-right
+            // edge of the head (the studio-light touch that makes the sphere
+            // read as a glossy 3D object, not a flat gradient)
+            drawArc(
+                color = _mixCompat(p.accent1, Color.White, 0.65f)
+                    .copy(alpha = if (eff == OrbMode.Sleep) 0.22f else 0.55f),
+                startAngle = -150f,
+                sweepAngle = 85f,
+                useCenter = false,
+                topLeft = Offset(headC.x - headR, headC.y - headR),
+                size = androidx.compose.ui.geometry.Size(headR * 2f, headR * 2f),
+                style = Stroke(
+                    width = r * 0.05f,
+                    cap = StrokeCap.Round
+                )
+            )
+            // faint counter-light on the lower-left edge — keeps the rim
+            // from looking like one flat sticker
+            drawArc(
+                color = _mixCompat(p.accent3, Color.White, 0.4f)
+                    .copy(alpha = if (eff == OrbMode.Sleep) 0.10f else 0.22f),
+                startAngle = 115f,
+                sweepAngle = 45f,
+                useCenter = false,
+                topLeft = Offset(headC.x - headR, headC.y - headR),
+                size = androidx.compose.ui.geometry.Size(headR * 2f, headR * 2f),
+                style = Stroke(
+                    width = r * 0.035f,
+                    cap = StrokeCap.Round
+                )
+            )
 
             // face — star-eyed, blush, cat mouth
             val eyeR = r * 0.145f

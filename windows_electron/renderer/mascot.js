@@ -73,6 +73,63 @@ function createMascot(canvas, options) {
   const bodyGroup = new THREE.Group();
   scene.add(bodyGroup);
 
+  /* --- NOVA v9.11 — کیهان دور نوا: غبار ستاره‌ای، هالهٔ شفق و نور لبه --- */
+  const novaCosmos = { dust: null, ring: null };
+  try {
+    if (THREE.Points && THREE.BufferGeometry && THREE.BufferAttribute &&
+        THREE.PointsMaterial && THREE.AdditiveBlending) {
+      // غبار ستاره‌ای — ۲۲۰ ذرهٔ رنگی که آرام دور کاراکتر می‌چرخند
+      const N = 220;
+      const pos = new Float32Array(N * 3);
+      const col = new Float32Array(N * 3);
+      const palette = [[0.22, 0.83, 0.93], [0.51, 0.45, 0.96], [0, 1, 0.64], [1, 1, 1]];
+      for (let i = 0; i < N; i++) {
+        const th = Math.random() * Math.PI * 2;
+        const rr = 1.7 + Math.random() * 2.1;
+        pos[i * 3] = Math.cos(th) * rr;
+        pos[i * 3 + 1] = (Math.random() - 0.5) * 3.4;
+        pos[i * 3 + 2] = Math.sin(th) * rr - 0.6;
+        const c = palette[i % 4];
+        const j = 0.7 + Math.random() * 0.3;
+        col[i * 3] = c[0] * j; col[i * 3 + 1] = c[1] * j; col[i * 3 + 2] = c[2] * j;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      novaCosmos.dust = new THREE.Points(g, new THREE.PointsMaterial({
+        size: 0.05, vertexColors: true, transparent: true, opacity: 0.85,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      scene.add(novaCosmos.dust);
+    }
+    if (THREE.TorusGeometry && THREE.AdditiveBlending) {
+      // حلقهٔ شفق — یک توروس نازک درخشان که کج دور کاراکتر می‌چرخد
+      novaCosmos.ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.75, 0.012, 8, 110),
+        new THREE.MeshBasicMaterial({
+          color: new THREE.Color('#22D3EE'), transparent: true, opacity: 0.35,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        })
+      );
+      novaCosmos.ring.rotation.x = 1.35;
+      novaCosmos.ring.position.y = 0.1;
+      scene.add(novaCosmos.ring);
+      // نور لبه (rim light) — یک اسپرایت بزرگ و نرم پشت-بالا کاراکتر تا
+      // لبهٔ سر خط نور بگیرد و از گرادیان تخت فاصله بگیرد
+      if (THREE.Sprite && THREE.SpriteMaterial) {
+        const rim = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: makeGlowTexture(),
+          color: new THREE.Color('#7DD3FC'),
+          transparent: true, opacity: 0.5,
+          blending: THREE.AdditiveBlending, depthWrite: false,
+        }));
+        rim.position.set(1.15, 1.55, -1.1);
+        rim.scale.setScalar(3.2);
+        scene.add(rim);
+      }
+    }
+  } catch (_e) { /* بدون غبار هم کاراکتر کامل است */ }
+
   const bodyMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color("#4F46E5"),
     roughness: 0.16,
@@ -532,6 +589,18 @@ function createMascot(canvas, options) {
 
     bodyGroup.scale.setScalar(scale);
     bodyGroup.position.y = bounceY;
+
+    /* NOVA v9.11 — کیهان با کاراکتر نفس می‌کشد: غبار آرام می‌چرخد، حلقهٔ
+       شفق تموج دارد، و در شنیدن/فکر کردن تندتر می‌شود */
+    if (novaCosmos.dust) {
+      novaCosmos.dust.rotation.y += (sleep ? 0.0004 : thinking || listening ? 0.0035 : 0.0012);
+      novaCosmos.dust.position.y = bounceY * 0.4;
+    }
+    if (novaCosmos.ring) {
+      novaCosmos.ring.rotation.z += (sleep ? 0.0008 : thinking ? 0.006 : 0.002);
+      novaCosmos.ring.rotation.x = 1.35 + Math.sin(t * (sleep ? 0.4 : 1.1)) * 0.07;
+      novaCosmos.ring.position.y = 0.1 + bounceY * 0.55;
+    }
 
     /* نگاه: دنبال نشانگر + پرش‌های کوتاه (saccade) وقتی نشانگر روی کاراکتر نیست */
     const lookX = THREE.MathUtils.clamp(state.pointer.x, -1, 1);
