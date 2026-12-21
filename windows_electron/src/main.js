@@ -15,6 +15,7 @@ const fs = require("fs");
 const { loadJson, saveJson, APP_VERSION, workspaceDir } = require("./lib/storage");
 const { loadStrings } = require("./lib/strings");
 const { sanitizeMemoryFacts } = require("./lib/memory");
+const { sanitizeSkills } = require("./lib/skills");
 const { trimHistory } = require("./lib/history");
 const { Agent } = require("./lib/brain");
 const { createPythonGate } = require("./lib/python-gate");
@@ -58,10 +59,14 @@ function settings() { return loadJson("settings.json", { agent_name: "آورا" 
    خودبه‌خود به سقف بریده و دوباره ذخیره می‌شود؛ همهٔ خواندن‌ها از این
    مسیر می‌گذرند تا هیچ‌وقت حافظهٔ بی‌سقف وارد پرامپت سیستم نشود. */
 function loadMemory() { const raw = loadJson("memory.json", []); const s = sanitizeMemoryFacts(raw); if (s.changed) saveJson("memory.json", s.facts); return s.facts; }
+/* مهارت‌های یادگرفته‌شده (v9.13.0): فایل غیراستاندارد با اولین خواندن به
+   سقف و فرمتِ مجاز (sanitizeSkills) بریده می‌شود تا هیچ‌وقت مهارتِ بی‌سقف
+   وارد پرامپت سیستم یا دیسک نشود. */
+function loadSkills() { const raw = loadJson("skills.json", []); const s = sanitizeSkills(raw); if (s.length !== (Array.isArray(raw) ? raw.length : 0)) saveJson("skills.json", s); return s; }
 /* کلید API هرگز به رندرر فرستاده نمی‌شود (سخت‌سازی): رندرر فقط می‌فهمد که
    کلیدی ذخیره شده است یا نه. اگر متن مدل somehow به اجرای JS در رندرر
    برسد، دیگر نمی‌تواند کلید را بخواند و با openExternal بفرستد بیرون. */
-ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", autoSpeak: s.auto_speak === true, hasApiKey: typeof s.api_key === "string" && s.api_key.trim().length > 0, toolLabels: loadStrings().toolLabels, memory: loadMemory(), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
+ipcMain.handle("bootstrap", function (ev) { guardIpc(ev); const s = settings(); return { version: APP_VERSION, agentName: s.agent_name || "آورا", autoSpeak: s.auto_speak === true, hasApiKey: typeof s.api_key === "string" && s.api_key.trim().length > 0, toolLabels: loadStrings().toolLabels, memory: loadMemory(), skills: loadSkills(), providerBaseUrl: (s.api_base_url || ""), providerModel: (s.api_model || ""), history: loadJson("history.json", []), suggestions: SUGGESTIONS, workspace: workspaceDir() }; });
 /* سقف طول پیام کاربر: بدون آن، یک متن چندصد مگابایتی history.json را باد
    می‌کند و هر درخواست بعدی را کند/گران می‌کند. */
 const MAX_USER_MESSAGE_CHARS = 100000;
@@ -72,7 +77,12 @@ ipcMain.handle("send", async function (ev, text) {
   if (userText.length > MAX_USER_MESSAGE_CHARS) { running = false; return { ok: false, reason: "پیام بیش از اندازه بلند است (حداکثر ۱۰۰٬۰۰۰ نویسه)" }; }
   const history = loadJson("history.json", []), s = settings(); history.push({ role: "user", content: userText }); const started = Date.now();
   try {
-    agent = new Agent(s, loadMemory(), { pythonGate: pythonGate, openPath: function (p) { return shell.openPath(p); } }); sendEvent("busy", true);
+    agent = new Agent(s, loadMemory(), {
+      pythonGate: pythonGate,
+      openPath: function (p) { return shell.openPath(p); },
+      skills: loadSkills(),
+      saveSkills: function (sk) { saveJson("skills.json", sanitizeSkills(sk)); },
+    }); sendEvent("busy", true);
     const result = await agent.run(history, function (kind, payload) { if (["delta", "reason", "tool", "tool_done"].includes(kind)) sendEvent(kind, payload); }, function () { return stopFlag; });
     history.push({ role: "assistant", content: result.answer }); pushHistory(history); sendEvent("done", { answer: result.answer, reasoning: result.reasoning, stopped: result.stopped, seconds: Math.round((Date.now() - started) / 1000) }); return { ok: true };
   } catch (err) { pushHistory(history); sendEvent("error", (err && err.message) || String(err)); return { ok: false, reason: (err && err.message) || String(err) }; }
@@ -96,6 +106,13 @@ ipcMain.handle("auto-speak", function (ev, value) { guardIpc(ev); const s = sett
    خالی = حالت رایگان بدون کلید. در همان settings.json کنار agent_name
    ذخیره می‌شود؛ مقدار کلید هرگز لاگ نمی‌شود. */
 ipcMain.handle("set-api-key", function (ev, value) { guardIpc(ev); if (typeof value !== "string") return { ok: false, reason: "کلید باید رشته باشد" }; const s = settings(); s.api_key = value.trim(); saveJson("settings.json", s); return { ok: true }; });
+/* پروایدر سفارشی (v9.13.0): آدرس سرور OpenAI-compatible و نام مدل؛ در همان
+   settings.json کنار گرگه ذخیره می‌شوند (آدرس/مدل محرمانه نیست؛ کلیدش در
+   api_key می‌ماند). دفعهٔ بعدِ پیام، ایجنت به‌جای سرویس پیش‌فرض از آن استفاده
+   می‌کند؛ خالی = سرویس رایگان پیش‌فرض. */
+ipcMain.handle("set-provider", function (ev, baseUrl, model) { guardIpc(ev); const s = settings(); s.api_base_url = String((baseUrl == null ? "" : baseUrl) || "").trim(); s.api_model = String((model == null ? "" : model) || "").trim(); saveJson("settings.json", s); return { ok: true, baseUrl: s.api_base_url, model: s.api_model }; });
+ipcMain.handle("skills-get", function (ev) { guardIpc(ev); return loadSkills(); });
+ipcMain.handle("skills-clear", function (ev) { guardIpc(ev); saveJson("skills.json", []); return { ok: true }; });
 ipcMain.handle("export-chat", async function (ev) {
   guardIpc(ev);
   const history = loadJson("history.json", []); if (!history.length) return { ok: false, reason: "گفتگویی برای خروجی گرفتن نیست" };

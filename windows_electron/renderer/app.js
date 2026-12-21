@@ -17,6 +17,8 @@ const state = {
   focused: true,
   autoSpeak: false,
   hasApiKey: false, // آیا کلید API کاربر ذخیره شده است (Finding 39)؛ خودِ کلید هرگز به رندرر نمی‌آید
+  providerBaseUrl: "", // v9.13.0: پروایدر سفارشی (OpenAI-compatible)
+  providerModel: "",
   streaming: false,
   streamBuf: "",
   streamReason: "",
@@ -942,6 +944,69 @@ function openSettingsDialog() {
     keyHint.className = "hint";
     keyHint.textContent = "خالی = حالت رایگان بدون کلید؛ کلید فقط روی همین کامپیوتر ذخیره می‌شود و هرگز به رابط کاربری برگردانده نمی‌شود";
     body.appendChild(keyHint);
+    /* پروایدر سفارشی (v9.13.0): آدرس سرور OpenAI-compatible و نام مدل —
+       با تغییر همان‌جا در settings.json ذخیره می‌شود و از پیام بعدی، ایجنت
+       به‌جای سرویس رایگان از آن استفاده می‌کند؛ خالی = سرویس پیش‌فرض. */
+    const provLabel = document.createElement("div");
+    provLabel.textContent = "هوش مصنوعی دلخواه (پروایدر سفارشی)";
+    body.appendChild(provLabel);
+    const urlInput = document.createElement("input");
+    urlInput.type = "text";
+    urlInput.id = "provider-url-input";
+    urlInput.value = state.providerBaseUrl;
+    urlInput.placeholder = "آدرس سرور (مثلاً https://api.example.com/v1)";
+    body.appendChild(urlInput);
+    const modelInput = document.createElement("input");
+    modelInput.type = "text";
+    modelInput.id = "provider-model-input";
+    modelInput.value = state.providerModel;
+    modelInput.placeholder = "نام مدل";
+    body.appendChild(modelInput);
+    const provHint = document.createElement("div");
+    provHint.className = "hint";
+    provHint.textContent = "کاملاً اختیاری؛ خالی = سرویس رایگان پیش‌فرض. کلید این سرویس را از فیلد «کلید API خودت» بده.";
+    body.appendChild(provHint);
+    urlInput.addEventListener("change", function () { saveProvider(); });
+    modelInput.addEventListener("change", function () { saveProvider(); });
+    async function saveProvider() {
+      const res = await window.aura.setProvider(urlInput.value, modelInput.value);
+      state.providerBaseUrl = res.baseUrl;
+      state.providerModel = res.model;
+    }
+    /* مهارت‌های یادگرفته‌شده (v9.13.0): نمایشِ فقط‌خواندنی + پاک‌کردن؛
+       مشاهدهٔ مستقیمِ نتیجهٔ حلقهٔ یادگیری ایجنت. */
+    const skLabel = document.createElement("div");
+    skLabel.textContent = "مهارت‌های یادگرفته‌شده";
+    body.appendChild(skLabel);
+    const skList = document.createElement("div");
+    skList.className = "mem-list";
+    body.appendChild(skList);
+    const skEmpty = document.createElement("div");
+    skEmpty.className = "hint";
+    skEmpty.textContent = "(هیچ مهارتی یاد گرفته نشده)";
+    function renderSkills(skills) {
+      skList.innerHTML = "";
+      if (!skills || !skills.length) { skList.appendChild(skEmpty); return; }
+      skills.forEach(function (s) {
+        const item = document.createElement("div");
+        item.className = "mem-item";
+        const span = document.createElement("span");
+        span.className = "mem-fact";
+        span.textContent = s.name + " — " + (s.description || "");
+        item.appendChild(span);
+        skList.appendChild(item);
+      });
+    }
+    (async function () { if (window.aura.skillsGet) renderSkills(await window.aura.skillsGet()); })();
+    const skClear = document.createElement("button");
+    skClear.textContent = "پاک کردن همه مهارت‌ها";
+    skClear.style.cssText = "margin-top:6px;background:transparent;color:var(--danger);border:1px solid var(--hairline);border-radius:10px;padding:6px 12px;cursor:pointer;font-size:12.5px;";
+    skClear.addEventListener("click", async function () {
+      if (window.aura.skillsClear) await window.aura.skillsClear();
+      renderSkills([]);
+      toast("همه مهارت‌ها پاک شدند");
+    });
+    body.appendChild(skClear);
   });
 }
 
@@ -1044,6 +1109,8 @@ async function boot() {
   state.agentName = data.agentName;
   state.autoSpeak = data.autoSpeak === true;
   state.hasApiKey = data.hasApiKey === true;
+  state.providerBaseUrl = data.providerBaseUrl || "";
+  state.providerModel = data.providerModel || "";
   TOOL_LABELS = data.toolLabels || {};
   $("agent-title").textContent = state.agentName;
   $("status-right").textContent = "آورا v" + data.version + " — داده‌ها در %APPDATA%\\Aura";

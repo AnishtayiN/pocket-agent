@@ -5,7 +5,7 @@
  * هیچ‌کدام از هندلرهای ipcMain.handle بررسی نمی‌کردند که فرستنده واقعاً
  * رندررِ خود برنامه (renderer/index.html) است یا یک فریم خارجی.
  * گیت در src/lib/security.js زندگی می‌کند (assertTrustedIpcSender) و
- * هر ۱۷ هندلر main.js پیش از هر کاری آن را صدا می‌زنند؛ fail-closed:
+ * هر ۲۰ هندلر main.js پیش از هر کاری آن را صدا می‌زنند؛ fail-closed:
  * نبودِ senderFrame هم رد می‌شود، نه آزاد.
  * بدون شبکه و بدون Electron واقعی؛ main.js با استاب Electron بارگذاری
  * می‌شود (الگوی test/main-ready-to-show.test.js).
@@ -101,10 +101,11 @@ function isGuardRejection(out) {
   return out.rejected && out.error && out.error.message === IPC_SENDER_DENIED;
 }
 
-/* همهٔ هندلرهای ثبت‌شده در main.js — دقیقاً همین ۱۷ تا؛ اگر هندلری اضافه یا کم شد
+/* همهٔ هندلرهای ثبت‌شده در main.js — دقیقاً همین ۲۰ تا؛ اگر هندلری اضافه یا کم شد
    این تست باید به‌روز شود (شمارش، بخشی از گیت است). */
 const CHANNELS = ["bootstrap", "send", "stop", "python-confirm-reply", "new-chat",
-  "history-get", "memory-get", "memory-save", "agent-rename", "auto-speak", "set-api-key", "export-chat",
+  "history-get", "memory-get", "memory-save", "agent-rename", "auto-speak", "set-api-key", "set-provider",
+  "skills-get", "skills-clear", "export-chat",
   "attach-file", "clipboard-read", "open-external", "open-path", "dialog-message"];
 
 /* آرگومان دومِ بی‌خطر برای هندلرهایی که ورودی می‌گیرند (با event معتبر). */
@@ -114,6 +115,7 @@ function safeArg(channel) {
   if (channel === "agent-rename") return "آورا";
   if (channel === "auto-speak") return true;
   if (channel === "set-api-key") return "test-key";
+  if (channel === "set-provider") return ["https://example.com/v1", "model-x"];
   if (channel === "open-external") return "https://example.com";
   if (channel === "open-path") return path.join(tmpDir, "x.txt");
   if (channel === "dialog-message") return { title: "ت", message: "م" };
@@ -153,7 +155,7 @@ async function main() {
   }
   for (let i = 0; i < 5; i++) await new Promise(function (r) { setImmediate(r); }); // app.whenReady().then(createWindow)
 
-  await ok("دقیقاً ۱۷ هندلر ipcMain.handle ثبت شده است", function () {
+  await ok("دقیقاً ۲۰ هندلر ipcMain.handle ثبت شده است", function () {
     assert.deepStrictEqual(Object.keys(stub.handlers).sort(), CHANNELS.slice().sort());
   });
 

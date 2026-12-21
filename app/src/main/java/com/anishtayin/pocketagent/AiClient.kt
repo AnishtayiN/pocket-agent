@@ -42,13 +42,23 @@ sealed interface StreamEvent {
  *  - REASONING mode on the primary provider ("reasoning": true).
  *  - An automatic fallback provider if the primary fails before answering.
  *  - Request pacing (~1/second on the primary, its per-IP limit). */
-class AiClient(userApiKey: String = "") {
+class AiClient(userApiKey: String = "", customBaseUrl: String = "", customModel: String = "") {
 
     /** The user's own key for the primary provider (Pollinations).
      *  Blank = free keyless mode. Mutable so the ViewModel can refresh it
      *  when the setting changes — the key takes effect on the next
      *  message, no restart. Never logged. */
     var userApiKey: String = userApiKey
+
+    /** Optional custom OpenAI-compatible provider (Hermes-style "use any
+     *  model", v9.13.0). When customBaseUrl is set, the primary chat goes to
+     *  that endpoint with customModel; otherwise the built-in keyless
+     *  Pollinations provider is used. The built-in fallback stays enabled
+     *  either way, so a misconfigured custom provider degrades gracefully
+     *  instead of killing the agent. Mutable: changes apply on the next
+     *  turn with no restart. */
+    var customBaseUrl: String = customBaseUrl
+    var customModel: String = customModel
 
     private data class Provider(
         val baseUrl: String,
@@ -63,7 +73,13 @@ class AiClient(userApiKey: String = "") {
     // The primary resolves the key per chat call, so a key saved in
     // Settings takes effect without recreating the client (or the app).
     private val primary
-        get() = Provider(AiConfig.BASE_URL, AiConfig.MODEL, userApiKey.ifBlank { AiConfig.API_KEY }, false, 1200L)
+        get() = Provider(
+            customBaseUrl.ifBlank { AiConfig.BASE_URL },
+            customModel.ifBlank { AiConfig.MODEL },
+            userApiKey.ifBlank { AiConfig.API_KEY },
+            false,
+            1200L
+        )
     private val fallback = Provider(AiConfig.FALLBACK_BASE_URL, AiConfig.FALLBACK_MODEL, AiConfig.FALLBACK_API_KEY, true, 1100L)
 
     private val http = OkHttpClient.Builder()

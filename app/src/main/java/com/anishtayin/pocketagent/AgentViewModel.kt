@@ -39,9 +39,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     val settings = Settings(app)
     val memoryStore = MemoryStore(app.filesDir)
+    val skillsStore = SkillsStore(app.filesDir)
     val voice = Voice(app)
-    private val client = AiClient(settings.userApiKey)
-    private val tools = ToolExecutor(app, memoryStore, voice)
+    private val client = AiClient(settings.userApiKey, settings.providerBaseUrl, settings.providerModel)
+    private val tools = ToolExecutor(app, memoryStore, voice, skillsStore)
 
     val messages = mutableStateListOf<ChatMsg>()
     val isBusy = mutableStateOf(false)
@@ -54,6 +55,9 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     val autoSpeak = mutableStateOf(settings.autoSpeak)
     val thinkingMode = mutableStateOf(settings.thinkingMode)
     val userApiKey = mutableStateOf(settings.userApiKey)
+    val providerBaseUrl = mutableStateOf(settings.providerBaseUrl)
+    val providerModel = mutableStateOf(settings.providerModel)
+    val skillsEntries = mutableStateListOf<AgentSkill>()
     val isListening = mutableStateOf(false)
     /** v9.4 UI state: TTS activity + the words currently heard from the mic. */
     val isSpeaking = mutableStateOf(false)
@@ -89,6 +93,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             messages.addAll(loaded.takeLast(MAX_HISTORY_MESSAGES))
         }
         refreshMemory()
+        refreshSkills()
     }
 
     fun send(text: String) {
@@ -336,6 +341,19 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         client.userApiKey = clean
     }
 
+    /** Custom OpenAI-compatible provider ("use any model", v9.13.0). Takes
+     *  effect on the very next message — the client refetches it every turn. */
+    fun setProvider(baseUrl: String, model: String) {
+        val url = baseUrl.trim()
+        val mdl = model.trim()
+        settings.providerBaseUrl = url
+        settings.providerModel = mdl
+        providerBaseUrl.value = url
+        providerModel.value = mdl
+        client.customBaseUrl = url
+        client.customModel = mdl
+    }
+
     /** Export the conversation as a plain-text file; returns its path. */
     fun exportChat(): String? {
         val real = messages.filter { it.role == "user" || it.role == "assistant" }
@@ -431,6 +449,24 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         memoryEntries.addAll(memoryStore.all())
     }
 
+    fun deleteSkillAt(index: Int) {
+        val all = skillsStore.all()
+        if (index in all.indices) skillsStore.remove(all[index].name)
+        refreshSkills()
+    }
+
+    fun clearSkills() {
+        skillsStore.clear()
+        refreshSkills()
+    }
+
+    /** Refresh the settings screen's list after a skill tool modifies the
+     *  store (they share one SkillsStore instance). */
+    private fun refreshSkills() {
+        skillsEntries.clear()
+        skillsEntries.addAll(skillsStore.all())
+    }
+
     /** Mutable state shared across one turn's work + verification passes. */
     private class TurnState {
         val sources = LinkedHashSet<String>()
@@ -451,6 +487,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 // every turn, so a key saved (or cleared) in the settings
                 // screen applies to the very next message.
                 client.userApiKey = settings.userApiKey
+                client.customBaseUrl = settings.providerBaseUrl
+                client.customModel = settings.providerModel
                 val state = TurnState()
                 val thinking = settings.thinkingMode
                 val lastUserText = messages.lastOrNull { it.role == "user" }?.content ?: ""
@@ -660,6 +698,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 val outcome = tools.execute(tc.name, tc.arguments)
+                if (tc.name == "create_skill" || tc.name == "forget_skill") refreshSkills()
                 if (!isPlan && rowIndex < messages.size && messages[rowIndex].role == "tool-ui") {
                     messages[rowIndex] = messages[rowIndex].copy(toolDone = true)
                 }
@@ -839,6 +878,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 آنچه همین حالا در حافظه بلندمدتت هست:
 ${memoryStore.asPromptText()}
 
+مهارت‌های قابل استفادهٔ دوباره (یادگیری واقعی): بعد از کامل کردن یک کار چندمرحله‌ای و تکراری — مثل خلاصه کردن سند جلسه، گزارش هفتگی هزینه یا تحلیل یک دیتاست — با create_skill آن را به‌عنوان یک مهارت نام‌دار ذخیره کن (اسم کوتاه، توضیح، مرحله‌ها با ابزارت، و چه موقع دوباره استفاده شود). دفعهٔ بعد که کاربر همان درخواست را کرد، با list_skills/get_skill مهارت را بخوان و همان مسیر را دنبال کن؛ با forget_skill مهارت بی‌کاربرد را حذف کن. برای کارهای ساده مهارت نساز و مهارت‌ها را بی‌دلیل در هر پیام فهرست نکن. مهارت‌های فعلی تو:
+${skillsStore.asPromptText()}
+
+یادآوری میان‌گفتگوها: اگر کاربر به چیزی که قبلاً در یک گفتگوی قدیمی گفته شد ارجاع داد (اسم، عدد، تصمیم، قولی که دادی)، با search_conversations در تاریخچهٔ همین دستگاه جستجو کن و بر اساس آن جواب بده — به‌جای آن‌که بگویی یادت نیست.
+
 ابزارهایت: تحقیق و جستجوی زنده در وب و خواندن کامل صفحات، خلاصه ویکی‌پدیا (wikipedia_summary)، آب‌وهوای زنده شهرها (get_weather)، نرخ زنده ارز و تبدیل مبلغ (get_exchange_rate)، قیمت زنده رمزارزها (get_crypto_price)، محاسبه دقیق ریاضی (calculate)، تبدیل واحد (unit_convert)، ساخت QR کد (create_qr)، اطلاعات باتری و مشخصات گوشی و وضعیت شبکه، ساعت و تاریخ، ساخت عکس، فایل‌های کاری خصوصی (خواندن/نوشتن/فهرست/پردازش)، اجرای واقعی پایتون روی گوشی، حافظه بلندمدت، و کنترل واقعی گوشی: تایمر و آلارم، رویداد تقویم، چراغ‌قوه، لرزش، کلیپ‌بورد، باز کردن لینک، شماره‌گیر (open_dialer)، پیش‌نویس پیامک (compose_sms) و ایمیل (compose_email)، مسیریابی نقشه (open_maps)، اشتراک‌گذاری متن و خواندن متن با صدا (speak).
 پلن کار: برای هر کار چندمرحله‌ای (۳ قدم یا بیشتر) اول با update_plan یک پلن کوتاه و شفاف به کاربر نشان بده و بعد از انجام هر مرحله وضعیتش را به‌روز کن ([x] انجام‌شده، [~] در حال انجام، [ ] در انتظار). برای کارهای ساده و تک‌مرحله‌ای پلن نساز.
 کدنویسی و تحویل فایل (خیلی مهم): وقتی کاربر از تو کد می‌خواهد (پایتون، HTML یا هر زبان):
@@ -949,6 +993,8 @@ internal fun toolDetail(name: String, argumentsJson: String): String? {
         "set_alarm" -> "%02d:%02d".format(args.optInt("hour"), args.optInt("minute"))
         "add_calendar_event" -> args.optString("title").ifBlank { null }
         "set_flashlight" -> if (args.optBoolean("on")) "روشن" else "خاموش"
+        "create_skill", "get_skill", "forget_skill" -> args.optString("name").ifBlank { null }
+        "search_conversations" -> args.optString("query").ifBlank { null }
         else -> null
     }
 }

@@ -1,6 +1,6 @@
 "use strict";
 const fs=require("fs"),path=require("path");
-const {workspaceDir,APP_VERSION}=require("./storage");
+const {workspaceDir,APP_VERSION,loadJson}=require("./storage");
 const UA="Aura-Windows/"+APP_VERSION;
 async function readResponseTextLimited(response,maxBytes){const limit=maxBytes||2*1024*1024,declared=Number(response.headers&&response.headers.get("content-length"));if(Number.isFinite(declared)&&declared>limit)throw new Error("پاسخ سرویس بیش از اندازه بزرگ است");if(!response.body||!response.body.getReader){const text=await response.text();if(Buffer.byteLength(text)>limit)throw new Error("پاسخ سرویس بیش از اندازه بزرگ است");return text;}const reader=response.body.getReader(),chunks=[];let total=0;try{for(;;){const part=await reader.read();if(part.done)break;total+=part.value.byteLength;if(total>limit){await reader.cancel();throw new Error("پاسخ سرویس بیش از اندازه بزرگ است");}chunks.push(Buffer.from(part.value));}}finally{try{reader.releaseLock();}catch(_err){}}return Buffer.concat(chunks,total).toString("utf8");}
 async function httpJson(url,payload,timeoutMs,headers){const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),timeoutMs||120000);try{const resp=await fetch(url,{method:"POST",headers:Object.assign({"Content-Type":"application/json","User-Agent":UA},headers||{}),body:JSON.stringify(payload),signal:ctrl.signal});if(!resp.ok)throw new Error("HTTP "+resp.status);return JSON.parse(await readResponseTextLimited(resp));}finally{clearTimeout(timer);}}
@@ -79,4 +79,20 @@ async function toolCryptoPrice(a){const raw=(a.coin||"").toString().trim().toLow
 /* قیمت رمزارز: بزرگ‌تر از ۱ با جداکنندهٔ هزارگان و ۲ رقم اعشار؛ کوچک‌تر با ۸ رقم (عین اندروید). */
 function formatCryptoPrice(v){return Math.abs(v)>=1?v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}):v.toFixed(8).replace(/0+$/,"").replace(/\.$/,"");}
 async function toolCreateQr(a,openPath){const text=(a.text||"").toString();if(!text.trim())return"خطا: text خالی است";const raw=await httpGetBytes("https://api.qrserver.com/v1/create-qr-code/?size=512x512&margin=16&data="+encodeURIComponent(text),60000);const folder=path.join(workspaceDir(),"images");if(!fs.existsSync(folder))fs.mkdirSync(folder,{recursive:true});const p=path.join(folder,"qr_"+Date.now()+".png");fs.writeFileSync(p,raw);try{if(openPath)await openPath(p);}catch(_err){}return"QR کد ساخته و باز شد: "+p+" (محتوا: "+clip(text,120)+")";}
-module.exports={UA,httpJson,httpGetBytes,readResponseTextLimited,httpGetJson,toolWebSearch,toolWebResearch,toolWebFetch,toolGenerateImage,toolRunPython,toolWriteFile,toolReadFile,toolGetWeather,toolExchangeRate,toolWikipedia,toolCalculate,toolUnitConvert,toolCryptoPrice,toolCreateQr,formatCryptoPrice,CRYPTO_IDS};
+/* جستجوی میان‌گفتگویی (v9.13.0، همتا با search_conversations اندروید):
+   جستجوی کلمه‌ای در history.json همین دستگاه، جدیدترین‌ها اول، حداکثر ۸
+   نتیجه و هر پیام تا ۳۰۰ نویسه. به ایجنت اجازه می‌دهد چیزی از گفتگوهای
+   قدیمی (اسم، عدد، تصمیم، قول) را به‌یاد بیاورد — یادآوری بین نشست‌ها. */
+async function toolSearchConversations(a){
+  const q=(a.query||"").toString().trim();if(q.length<3)return"عبارت جستجو حداقل ۳ نویسه بنویس";
+  const needle=q.toLowerCase(),history=loadJson("history.json",[]);if(!Array.isArray(history)||!history.length)return"تاریخچه‌ای برای جستجو نیست";
+  const hits=[];
+  for(let i=history.length-1;i>=0&&hits.length<8;i--){
+    const m=history[i];if(!m||(m.role!=="user"&&m.role!=="assistant"))continue;
+    const text=String(m.content||"");if(!text.trim())continue;
+    if(text.toLowerCase().indexOf(needle)!==-1)hits.push("["+(m.role==="user"?"کاربر":"ایجنت")+"]: "+clip(text.replace(/\s+/g," ").trim(),300));
+  }
+  if(!hits.length)return"نتیجه‌ای در گفتگوهای گذشته برای «"+q+"» پیدا نشد";
+  return hits.map(function(h,i){return (i+1)+". "+h;}).join("\n");
+}
+module.exports={UA,httpJson,httpGetBytes,readResponseTextLimited,httpGetJson,toolWebSearch,toolWebResearch,toolWebFetch,toolGenerateImage,toolRunPython,toolWriteFile,toolReadFile,toolGetWeather,toolExchangeRate,toolWikipedia,toolCalculate,toolUnitConvert,toolCryptoPrice,toolCreateQr,toolSearchConversations,formatCryptoPrice,CRYPTO_IDS};

@@ -70,7 +70,8 @@ data class ToolOutcome(
 class ToolExecutor(
     private val context: Context,
     private val memory: MemoryStore,
-    private val voice: Voice
+    private val voice: Voice,
+    private val skills: SkillsStore
 ) {
 
     private val http = OkHttpClient.Builder()
@@ -147,6 +148,18 @@ class ToolExecutor(
                 "calculate" -> ToolOutcome(calculateExpression(args.optString("expression")))
                 "unit_convert" -> ToolOutcome(convertUnit(args.optDouble("value", Double.NaN), args.optString("from"), args.optString("to")))
                 "get_crypto_price" -> cryptoPrice(args.getString("coin"))
+                "create_skill" -> ToolOutcome(
+                    createSkill(
+                        args.optString("name"),
+                        args.optString("description"),
+                        args.optString("steps"),
+                        args.optString("triggers")
+                    )
+                )
+                "list_skills" -> ToolOutcome(listSkills())
+                "get_skill" -> ToolOutcome(getSkill(args.optString("name")))
+                "forget_skill" -> ToolOutcome(forgetSkill(args.optString("name")))
+                "search_conversations" -> ToolOutcome(searchConversations(args.optString("query")))
                 else -> ToolOutcome("ابزار ناشناخته: $name")
             }
         } catch (e: Exception) {
@@ -986,6 +999,63 @@ class ToolExecutor(
         }
     }
 
+    // ---------- skills (Hermes-style learning loop) ----------
+
+    private fun createSkill(name: String, description: String, steps: String, triggers: String): String {
+        val err = skills.add(AgentSkill(name, description, steps, triggers))
+        return err ?: "مهارت «${name.trim()}» ذخیره شد و از حالا با list_skills/get_skill قابل استفاده‌ی دوباره است."
+    }
+
+    private fun listSkills(): String {
+        val all = skills.all()
+        if (all.isEmpty()) {
+            return "مهارتی ذخیره نشده است. بعد از انجام یک کار چندمرحله‌ای که احتمالاً دوباره می‌آید، آن را با create_skill ذخیره کن (نام، توضیح، مرحله‌ها با ابزارت، و چه موقع دوباره استفاده شود)."
+        }
+        return all.joinToString("\n\n") { s ->
+            "نام: ${s.name}\nتوضیح: ${s.description}\nمراحل:\n${s.steps}\nکاربرد: ${s.triggers}"
+        }
+    }
+
+    private fun getSkill(name: String): String {
+        val s = skills.get(name)
+            ?: return "مهارتی به نام «${name.trim()}» پیدا نشد. با list_skills فهرست مهارت‌ها را ببین."
+        return "نام: ${s.name}\nتوضیح: ${s.description}\nمراحل:\n${s.steps}\nکاربرد: ${s.triggers}"
+    }
+
+    private fun forgetSkill(name: String): String {
+        return if (skills.remove(name)) "مهارت «${name.trim()}» حذف شد."
+        else "مهارتی به نام «${name.trim()}» پیدا نشد."
+    }
+
+    // ---------- cross-session conversation search ----------
+
+    private fun searchConversations(query: String): String {
+        val q = query.trim()
+        if (q.length < 3) return "عبارت جستجو حداقل ۳ نویسه بنویس"
+        val historyFile = File(context.filesDir, "history.json")
+        if (!historyFile.exists()) return "تاریخچه‌ای برای جستجو نیست"
+        val history = try {
+            ChatMsg.listFromJson(historyFile.readText())
+        } catch (e: Exception) {
+            return "خواندن تاریخچه ممکن نشد"
+        }
+        val needle = q.lowercase()
+        val hits = mutableListOf<Pair<String, String>>() // (who, snippet)
+        // newest first, bounded to the most recent 8 matches
+        for (m in history.asReversed()) {
+            if (m.role != "user" && m.role != "assistant") continue
+            val text = m.content
+            if (text.isBlank()) continue
+            if (text.lowercase().contains(needle)) {
+                val snippet = text.replace('\n', ' ').trim().take(300)
+                hits.add((if (m.role == "user") "کاربر" else "ایجنت") to snippet)
+                if (hits.size >= 8) break
+            }
+        }
+        if (hits.isEmpty()) return "نتیجه‌ای در گفتگوهای گذشته برای «$q» پیدا نشد"
+        return hits.mapIndexed { i, (who, snip) -> "${i + 1}. [$who] $snip" }.joinToString("\n")
+    }
+
     companion object {
         /** Common crypto symbols → CoinGecko ids; anything else is sent as an id as-is. */
         val CRYPTO_IDS: Map<String, String> = mapOf(
@@ -1039,6 +1109,11 @@ class ToolExecutor(
             "calculate" -> "ماشین‌حساب"
             "unit_convert" -> "تبدیل واحد"
             "get_crypto_price" -> "قیمت رمزارز"
+            "create_skill" -> "ذخیره مهارت"
+            "list_skills" -> "فهرست مهارت‌ها"
+            "get_skill" -> "خواندن مهارت"
+            "forget_skill" -> "حذف مهارت"
+            "search_conversations" -> "جستجو در گفتگوها"
             else -> name
         }
 
@@ -1157,6 +1232,20 @@ class ToolExecutor(
                     listOf("value", "from", "to")))
                 put(fn("get_crypto_price", "Get the LIVE price of a cryptocurrency in USD and EUR, plus 24h change and market cap (CoinGecko, keyless). Accepts common symbols (btc, eth, sol, …) or a CoinGecko id (e.g. bitcoin).",
                     JSONObject().put("coin", strProp("Symbol like btc/eth or CoinGecko id like bitcoin")), listOf("coin")))
+                put(fn("create_skill", "Save a reusable skill — a named, step-by-step procedure the user is likely to ask for again (for example 'summarize a meeting file', 'make a weekly expense report'). Save it AFTER you successfully complete a repeatable multi-step task, then next time reuse it with list_skills/get_skill instead of re-improvising. Keep steps short, action-focused, and written with your tools.",
+                    JSONObject()
+                        .put("name", strProp("Short lowercase safe name, e.g. summarize-meeting"))
+                        .put("description", strProp("One line: what doing this skill accomplishes"))
+                        .put("steps", strProp("Ordered steps, one per line, using your tools"))
+                        .put("triggers", strProp("When to reuse it, e.g. 'when the user shares a meeting transcript and asks for a summary'")),
+                    listOf("name", "description", "steps", "triggers")))
+                put(fn("list_skills", "List all saved reusable skills with their names, descriptions, step counts and when to use them.", none, emptyList()))
+                put(fn("get_skill", "Read one saved skill's full steps so you can follow or improve it.",
+                    JSONObject().put("name", strProp("Skill name")), listOf("name")))
+                put(fn("forget_skill", "Delete a saved skill (when the user asks you to remove it, or it no longer works).",
+                    JSONObject().put("name", strProp("Skill name")), listOf("name")))
+                put(fn("search_conversations", "Search your past conversations on this device for messages containing a phrase — cross-session recall, so you can remember what was discussed before (for example names, numbers, decisions, promises). Returns the most recent matching messages.",
+                    JSONObject().put("query", strProp("Phrase to search for (at least 3 characters)")), listOf("query")))
             }
         }
     }

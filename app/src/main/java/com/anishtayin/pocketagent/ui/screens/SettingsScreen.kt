@@ -74,7 +74,10 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
     val p = LocalPalette.current
     var nameField by rememberSaveable { mutableStateOf(viewModel.agentName.value) }
     var apiKeyField by rememberSaveable { mutableStateOf(viewModel.userApiKey.value) }
+    var providerUrlField by rememberSaveable { mutableStateOf(viewModel.providerBaseUrl.value) }
+    var providerModelField by rememberSaveable { mutableStateOf(viewModel.providerModel.value) }
     val memories = viewModel.memoryEntries.toList()
+    val skills = viewModel.skillsEntries.toList()
     val mode by viewModel.themeMode
     val autoSpeak by viewModel.autoSpeak
     val thinking by viewModel.thinkingMode
@@ -179,6 +182,41 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("ذخیره کلید") }
+            }
+            item {
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("پروایدر سفارشی (هوش مصنوعی هر سرویسی)")
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "اگر حساب/پروایدر دلخواه داری (OpenAI-compatible)، آدرس سرور و نام مدل را بگذار تا ایجنت از آن استفاده کند؛ خالی = سرویس رایگان پیش‌فرض. کلید این سرویس از همان فیلد کلید API بالا وارد می‌شود.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.muted
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = providerUrlField,
+                    onValueChange = { providerUrlField = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("آدرس سرور (مثلاً https://api.example.com/v1)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = providerModelField,
+                    onValueChange = { providerModelField = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("نام مدل") },
+                    singleLine = true
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        viewModel.setProvider(providerUrlField, providerModelField)
+                        Toast.makeText(context, "پروایدر سفارشی ذخیره شد", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("ذخیره پروایدر") }
             }
             item {
                 Spacer(Modifier.height(14.dp))
@@ -338,6 +376,68 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                             contentColor = p.danger
                         )
                     ) { Text("پاک کردن کل حافظه") }
+                }
+            }
+            item {
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("مهارت‌های یادگرفته‌شده (${skills.size})")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "روش‌های چندمرحله‌ای که ایجنت از انجام‌دادنشان یاد گرفته و می‌تواند دوباره از آن‌ها استفاده کند:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.muted
+                )
+            }
+            if (skills.isEmpty()) {
+                item {
+                    Text(
+                        text = "هنوز مهارتی یاد نگرفته است. بعد از یک کار تکراری چندمرحله‌ای از ایجنت بخواه آن را به‌خاطر بسپارد.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = p.muted
+                    )
+                }
+            } else {
+                itemsIndexed(skills) { index, skill ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .shadow(3.dp, RoundedCornerShape(14.dp), spotColor = p.accent3.copy(alpha = 0.2f))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(p.surface)
+                            .border(1.dp, p.hairline, RoundedCornerShape(14.dp))
+                            .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = skill.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = p.text
+                            )
+                            Text(
+                                text = skill.description,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = p.muted,
+                                maxLines = 2
+                            )
+                        }
+                        IconButton(onClick = { viewModel.deleteSkillAt(index) }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = "حذف مهارت",
+                                tint = p.muted
+                            )
+                        }
+                    }
+                }
+                item {
+                    TextButton(
+                        onClick = { viewModel.clearSkills() },
+                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                            contentColor = p.danger
+                        )
+                    ) { Text("پاک کردن همه مهارت‌ها") }
                 }
             }
             item {

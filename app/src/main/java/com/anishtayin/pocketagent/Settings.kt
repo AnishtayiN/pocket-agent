@@ -85,6 +85,19 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("thinking_mode", true)
         set(value) = prefs.edit().putBoolean("thinking_mode", value).apply()
 
+    /** Optional custom OpenAI-compatible provider (v9.13.0): e.g. a
+     *  Cloudflare Workers AI / LM Studio / OpenAI-compatible gateway the user
+     *  runs or subscribes to. Blank defaults to the built-in keyless
+     *  provider. Kept here (not the secrets file): a base URL is not a
+     *  credential; the API key for it stays in userApiKey. */
+    var providerBaseUrl: String
+        get() = prefs.getString("provider_base_url", "") ?: ""
+        set(value) = prefs.edit().putString("provider_base_url", value.trim()).apply()
+
+    var providerModel: String
+        get() = prefs.getString("provider_model", "") ?: ""
+        set(value) = prefs.edit().putString("provider_model", value.trim()).apply()
+
     /** First-run onboarding shown once (v9.4). */
     var onboarded: Boolean
         get() = prefs.getBoolean("onboarded", false)
