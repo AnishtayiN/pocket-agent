@@ -499,6 +499,9 @@ class ToolExecutor(
     private suspend fun runPythonFile(name: String): String {
         val f = safeFile(name) ?: return "نام فایل مجاز نیست"
         if (!f.exists()) return "فایل «$name» وجود ندارد"
+        // v9.12.0: same 2 MB cap as read_file — an oversized workspace file
+        // (e.g. a huge attachment) must not be read fully into memory as code.
+        if (f.length() > readMaxBytes) return "فایل بزرگ‌تر از ۲ مگابایت است و به‌عنوان کد اجرا نمی‌شود"
         return runPython(f.readText())
     }
 

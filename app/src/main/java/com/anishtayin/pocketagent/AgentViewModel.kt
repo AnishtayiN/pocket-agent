@@ -77,6 +77,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
 
     private val historyFile = File(app.filesDir, "history.json")
 
+    /** Hard cap on a document the user attaches into the workspace, so a
+     *  huge/crafted attachment cannot fill app storage or exhaust memory
+     *  while it is processed (v9.12.0). */
+    private val MAX_ATTACH_BYTES = 25L * 1024 * 1024
+
     init {
         if (historyFile.exists()) {
             val loaded = ChatMsg.listFromJson(historyFile.readText())
@@ -193,7 +198,11 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** User picked a document: copy it into the workspace, extract its text
-     *  on-device (PDF / text / CSV) and let the agent work with it. */
+     *  on-device (PDF / text / CSV) and let the agent work with it.
+     *  v9.12.0: the picked file is size-capped (MAX_ATTACH_BYTES) BEFORE it
+     *  is copied into the workspace — an oversized attachment would otherwise
+     *  copy a huge file into app storage and let a crafted PDF/text file
+     *  exhaust memory during processing. */
     fun attachDocument(uri: Uri) {
         if (isBusy.value || isProcessing.value) return
         val app = getApplication<Application>()
@@ -201,11 +210,34 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         processingText.value = "در حال پردازش فایل…"
         viewModelScope.launch {
             try {
+                val declared = querySize(uri)
+                if (declared != null && declared > MAX_ATTACH_BYTES) {
+                    messages.add(
+                        ChatMsg(
+                            role = "assistant",
+                            content = "⚠️ فایل بزرگ‌تر از ${MAX_ATTACH_BYTES / (1024 * 1024)} مگابایت است و پیوست نمی‌شود."
+                        )
+                    )
+                    persist()
+                    return@launch
+                }
                 val rawName = displayName(uri) ?: "file_${System.currentTimeMillis()}"
                 val safeName = rawName.replace(Regex("[\\\\/:*?\"<>|]"), "_")
                 val dir = File(app.filesDir, "workspace").apply { mkdirs() }
                 val dest = File(dir, safeName)
                 if (copyUriToFile(uri, dest)) {
+                    if (dest.length() > MAX_ATTACH_BYTES) {
+                        // Safety net when the provider did not report a size.
+                        dest.delete()
+                        messages.add(
+                            ChatMsg(
+                                role = "assistant",
+                                content = "⚠️ فایل بزرگ‌تر از ${MAX_ATTACH_BYTES / (1024 * 1024)} مگابایت است و پیوست نمی‌شود."
+                            )
+                        )
+                        persist()
+                        return@launch
+                    }
                     val note = Processing.fileNote(app, dest)
                     messages.add(
                         ChatMsg(
@@ -224,6 +256,18 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 isProcessing.value = false
                 processingText.value = ""
             }
+        }
+    }
+
+    private fun querySize(uri: Uri): Long? {
+        return try {
+            val cr = getApplication<Application>().contentResolver
+            cr.query(uri, null, null, null, null)?.use { c ->
+                val idx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (idx >= 0 && c.moveToFirst() && !c.isNull(idx)) c.getLong(idx) else null
+            }
+        } catch (e: Exception) {
+            null
         }
     }
 

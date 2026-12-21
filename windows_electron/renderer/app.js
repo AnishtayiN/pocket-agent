@@ -793,31 +793,29 @@ function confirmPythonRun(code) {
     const body = $("dialog-body");
     body.innerHTML = "";
     const warn = document.createElement("div");
-    warn.className = "hint";
-    warn.textContent = "ایجنت می‌خواهد این کد را روی همین کامپیوتر اجرا کند. پیش از اجازه، کد را بخوان — کد می‌تواند فایل بخواند، بنویسد یا حذف کند.";
+    warn.className = "hint strong";
+    /* v9.12.0: هشدار صریح‌تر — کد می‌تواند به کل دادهٔ این کاربر (نه فقط
+       فضای کاری اپ) دسترسی پیدا کند. */
+    warn.textContent = "ایجنت می‌خواهد این کد را روی همین کامپیوتر با اختیارات کامل کاربر اجرا کند. کد می‌تواند هر فایلی را بخواند/بنویسد/حذف کند (از جمله کلید API اپ و اسناد شما) و به اینترنت وصل شود. پیش از اجازه حتماً کد را بخوان.";
     body.appendChild(warn);
     const pre = document.createElement("pre");
     pre.className = "py-confirm-code";
     pre.textContent = code;
     body.appendChild(pre);
-    const label = document.createElement("label");
-    label.className = "py-confirm-always";
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    label.appendChild(box);
-    label.appendChild(document.createTextNode("همیشه برای این نشست اجازه بده"));
-    body.appendChild(label);
+    /* v9.12.0: گزینهٔ «همیشه برای این نشست اجازه بده» حذف شد — هر اجرا
+       باید مستقلاً تأیید مثبت بگیرد؛ یک تأیید اشتباه نباید به اجرای
+       دلخواهِ بی‌سؤال برای کل نشست تبدیل شود. */
     const actions = $("dialog-actions");
     actions.innerHTML = "";
     const btnYes = document.createElement("button");
     btnYes.className = "glass-btn primary";
-    btnYes.textContent = "اجرا کن";
+    btnYes.textContent = "فقط این بار اجرا کن";
     const btnNo = document.createElement("button");
     btnNo.className = "glass-btn";
     btnNo.textContent = "لغو";
     actions.appendChild(btnYes);
     actions.appendChild(btnNo);
-    btnYes.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve({ allowed: true, always: box.checked }); });
+    btnYes.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve({ allowed: true, always: false }); });
     btnNo.addEventListener("click", function () { backdrop.classList.add("hidden"); resolve({ allowed: false, always: false }); });
     backdrop.classList.remove("hidden");
   });

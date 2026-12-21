@@ -18,9 +18,41 @@ async function toolWebResearch(a){const q=(a.query||"").toString().trim();if(!q)
 async function toolGenerateImage(a,openPath){const prompt=(a.prompt||"").toString().trim();if(!prompt)return"خطا: prompt خالی است";const raw=await httpGetBytes("https://image.pollinations.ai/prompt/"+encodeURIComponent(prompt)+"?width=1024&height=1024&nologo=true",180000),folder=path.join(workspaceDir(),"images");if(!fs.existsSync(folder))fs.mkdirSync(folder,{recursive:true});const p=path.join(folder,"img_"+Date.now()+".png");fs.writeFileSync(p,raw);try{if(openPath)await openPath(p);}catch(_err){}return"تصویر ساخته و باز شد: "+p;}
 /* نتیجهٔ جست‌وجوی مفسر پایتون کش می‌شود: spawnSync تا ۱۵ ثانیه فرایند اصلی
    را قفل می‌کرد و با هر اجرای دوباره تکرار می‌شد. «پیدا نشد» کش نمی‌شود تا
-   اگر کاربر بعداً پایتون را نصب کرد، اجرای بعدی دوباره بگردد. */
+   اگر کاربر بعداً پایتون را نصب کرد، اجرای بعدی دوباره بگردد.
+   v9.12.0: اولویت با درایور رسمی «py -3» است (سخت‌تر برای جعل از
+   «python»ٔ بی‌نشانهٔ PATH)، و مفسری که به پوشهٔ خود اپ یا فضای کاری
+   نزدیک باشد رد می‌شود — پایتونی که کنار Aura.exe یا در workspace گذاشته
+   شده باشد یک جعل PATH است، نه پایتون واقعی کاربر. */
 let cachedPython;
-function findPython(){if(cachedPython)return cachedPython;const {spawnSync}=require("child_process");for(const c of["python","py","python3"]){const r=spawnSync(c,["-c","print(1)"],{timeout:15000,windowsHide:true});if(!r.error&&r.status===0){cachedPython=c==="py"?["py","-3"]:[c];return cachedPython;}}return null;}
+let cachedPythonExe = "";
+function findPython(){
+  if(cachedPython)return cachedPython;
+  const {spawnSync}=require("child_process");
+  const appRoot=path.resolve(__dirname,"..","..");
+  const ws=workspaceDir();
+  function suspicious(abs){
+    const p=String(abs||"").toLowerCase();
+    return p.length>0&&(p.startsWith(appRoot.toLowerCase())||p.startsWith(ws.toLowerCase()));
+  }
+  const candidates=[
+    {cmd:"py",args:["-3","-c","import sys;print(sys.executable)"]},
+    {cmd:"python3",args:["-c","import sys;print(sys.executable)"]},
+    {cmd:"python",args:["-c","import sys;print(sys.executable)"]},
+  ];
+  for(const c of candidates){
+    let r;
+    try{ r=spawnSync(c.cmd,c.args,{timeout:15000,windowsHide:true,encoding:"utf8"}); }
+    catch(_err){ continue; }
+    if(!r.error&&r.status===0){
+      const resolved=(r.stdout||"").toString().trim().split(/\r?\n/)[0];
+      if(suspicious(resolved))continue;
+      cachedPython=c.cmd==="py"?["py","-3"]:[c.cmd];
+      cachedPythonExe=resolved;
+      return cachedPython;
+    }
+  }
+  return null;
+}
 const PYTHON_MAX_CHARS=200000;
 async function toolRunPython(a,gate){const code=(a.code||"").toString();if(!code.trim())return"خطا: code خالی است";if(code.length>PYTHON_MAX_CHARS)return"خطا: کد بیش از اندازه بلند است (حداکثر ۲۰۰٬۰۰۰ نویسه)";let allowed=false;try{allowed=gate?await gate.requestRun(code):false;}catch(_e){allowed=false;}if(!allowed)return"کاربر اجرای کد را رد کرد.";const py=findPython();if(!py)return"خطا در اجرا: پایتون روی این سیستم پیدا نشد؛ Python 3 را نصب کنید.";const {spawn}=require("child_process"),folder=workspaceDir(),codePath=path.join(folder,"run_"+Date.now()+".py");fs.writeFileSync(codePath,code,"utf8");return await new Promise(resolve=>{const proc=spawn(py[0],py.slice(1).concat([codePath]),{cwd:folder,windowsHide:true,stdio:["ignore","pipe","pipe"]});let out="",finished=false;const timer=setTimeout(()=>{if(!finished){finished=true;try{proc.kill();}catch(_e){}resolve("خطا: اجرای کد بیش از ۳۰ ثانیه طول کشید و متوقف شد.");}},30000);proc.stdout.on("data",d=>out+=d.toString("utf8"));proc.stderr.on("data",d=>out+=d.toString("utf8"));proc.on("error",exc=>{if(finished)return;finished=true;clearTimeout(timer);resolve("خطا در اجرا: "+exc.message);});proc.on("close",rc=>{if(finished)return;finished=true;clearTimeout(timer);let output=out.trim();if(output.length>6000)output=output.slice(0,6000)+"\n…(بریده شد)";if(!output)output=rc===0?"(بدون خروجی) — کد با موفقیت اجرا شد":"(بدون خروجی)";resolve("خروجی اجرا (کد بازگشت "+(rc||0)+"):\n"+output);});});}
 /* سقف اندازهٔ فایل‌های فضای کاری: نوشتنِ بی‌سقف، دیسک کاربر را پر می‌کند

@@ -27,8 +27,9 @@ class Settings(context: Context) {
      *  backup allowlist (backup_rules.xml / full_backup_content.xml include
      *  only pocket_agent_settings.xml), so the user's API key never leaves
      *  the device through Google cloud backup or device-to-device transfer.
-     *  It is still plaintext on disk (no keystore dependency), but it is no
-     *  longer uploaded anywhere. */
+     *  Since v9.12.0 the value itself is encrypted at rest with the Android
+     *  Keystore (AES-GCM, see SecretVault); a legacy plaintext value written
+     *  by an older build decrypts transparently and migrates on next write. */
     private val secretPrefs: SharedPreferences =
         context.getSharedPreferences("pocket_agent_secrets", Context.MODE_PRIVATE)
 
@@ -37,22 +38,32 @@ class Settings(context: Context) {
         set(value) = prefs.edit().putString("agent_name", value.trim()).apply()
 
     /** The user's own API key for the primary provider (Pollinations).
-     *  Blank = free keyless mode. Stored in the non-backed-up secrets file;
-     *  never logged, never shown outside the password field in the settings
+     *  Blank = free keyless mode. Stored in the non-backed-up secrets file,
+     *  encrypted at rest with the Android Keystore (SecretVault); never
+     *  logged, never shown outside the password field in the settings
      *  screen. */
     var userApiKey: String
-        get() = secretPrefs.getString("user_api_key", "") ?: ""
-        set(value) = secretPrefs.edit().putString("user_api_key", value.trim()).apply()
+        get() {
+            val raw = secretPrefs.getString("user_api_key", "") ?: ""
+            if (raw.isBlank()) return ""
+            // "enc:..." → Keystore AES-GCM; a legacy plaintext value is
+            // returned as-is and migrated to encrypted on the next write.
+            return SecretVault.decrypt(raw) ?: ""
+        }
+        set(value) {
+            secretPrefs.edit().putString("user_api_key", SecretVault.encrypt(value.trim())).apply()
+        }
 
     init {
         // One-time migration: builds before v9.7.0 kept the key in the
         // backed-up pocket_agent_settings.xml. Move it into the secrets file
-        // and delete the old copy, so the key stops being uploaded by cloud
-        // backup and the user does not silently lose it on upgrade.
+        // (now encrypted via SecretVault) and delete the old copy, so the
+        // key stops being uploaded by cloud backup and the user does not
+        // silently lose it on upgrade.
         val legacy = prefs.getString("user_api_key", null)
         if (!legacy.isNullOrBlank()) {
             if (secretPrefs.getString("user_api_key", "").isNullOrBlank()) {
-                secretPrefs.edit().putString("user_api_key", legacy.trim()).apply()
+                secretPrefs.edit().putString("user_api_key", SecretVault.encrypt(legacy.trim())).apply()
             }
             prefs.edit().remove("user_api_key").apply()
         }
