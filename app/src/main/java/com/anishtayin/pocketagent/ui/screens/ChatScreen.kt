@@ -396,7 +396,7 @@ private fun HeaderBar(
                                 .size(7.dp)
                                 .alpha(if (busy) dotAlpha else 1f)
                                 .clip(CircleShape)
-                                .background(if (busy) Color(0xFFF59E0B) else p.success)
+                                .background(if (busy) p.textFaint else p.success)
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(

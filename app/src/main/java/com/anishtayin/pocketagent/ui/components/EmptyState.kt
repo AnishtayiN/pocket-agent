@@ -91,6 +91,9 @@ internal fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier
         listOf(p.accent2, p.accent1),
         listOf(p.accent1, p.accent3)
     )
+    // Vega iOS-style tiles: the four feature cards carry the system hues
+    // (solid tile + white glyph), the one place hue survives outside diffs.
+    val featureTiles = listOf(p.tileBlue, p.tilePurple, p.tileGreen, p.tileOrange)
     // one shared rotating hairline feeds every suggestion chip
     val chipAurora = rotatingAuroraBrush(
         listOf(p.accent1, p.accent2, p.accent3),
@@ -204,10 +207,10 @@ internal fun EmptyState(viewModel: AgentViewModel, modifier: Modifier = Modifier
                                         spotColor = gradient.first().copy(alpha = 0.6f)
                                     )
                                     .clip(RoundedCornerShape(9.dp))
-                                    .background(Brush.linearGradient(gradient)),
+                                    .background(featureTiles[f.tint]),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(f.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
+                                Icon(f.icon, contentDescription = null, tint = p.onAccent, modifier = Modifier.size(17.dp))
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(f.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = p.text)

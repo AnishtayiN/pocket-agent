@@ -28,6 +28,9 @@ import com.anishtayin.pocketagent.ui.theme.LightPalette
 import com.anishtayin.pocketagent.ui.theme.LocalPalette
 import com.anishtayin.pocketagent.ui.theme.OrbMode
 import com.anishtayin.pocketagent.ui.theme.colorSchemeFor
+import com.anishtayin.pocketagent.ui.theme.vegaTypography
+import com.anishtayin.pocketagent.vega.FormulaTypography
+import com.anishtayin.pocketagent.vega.Theme as VegaTheme
 
 
 // ==== SECTION: app ====
@@ -42,6 +45,11 @@ fun AgentApp(viewModel: AgentViewModel) {
     }
     val palette = if (dark) DarkPalette else LightPalette
     val view = LocalView.current
+    // The ported Vega engine paints from its own global palette; keep it in
+    // lockstep with the Compose palette BEFORE any engine view is inflated.
+    VegaTheme.init(view.context.applicationContext)
+    VegaTheme.apply(dark)
+    FormulaTypography.init(view.context)
     LaunchedEffect(dark) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
         window.statusBarColor = palette.bg.toArgb()
@@ -51,7 +59,7 @@ fun AgentApp(viewModel: AgentViewModel) {
             isAppearanceLightNavigationBars = !dark
         }
     }
-    MaterialTheme(colorScheme = colorSchemeFor(palette)) {
+    MaterialTheme(colorScheme = colorSchemeFor(palette), typography = vegaTypography()) {
         CompositionLocalProvider(
             LocalPalette provides palette,
             LocalLayoutDirection provides LayoutDirection.Rtl
@@ -91,6 +99,13 @@ fun AgentApp(viewModel: AgentViewModel) {
                     val pendingPython by viewModel.pendingPython
                     pendingPython?.let { req ->
                         PythonConfirmDialog(req) { allowed -> req.respond(allowed) }
+                    }
+                    // Vega execution modes: sensitive file actions gate too
+                    val pendingTool by viewModel.pendingTool
+                    pendingTool?.let { req ->
+                        com.anishtayin.pocketagent.ui.components.ToolConfirmDialog(req) { allowed ->
+                            req.respond(allowed)
+                        }
                     }
                 }
             }

@@ -767,3 +767,206 @@ body.unfocused .mascot-hero { animation-play-state: paused; }
   background: linear-gradient(90deg, transparent, rgba(129, 140, 248, 0.6), transparent);
 }
 .bubble-agent li::marker { color: var(--accent2); }
+
+/* ============================================================
+   v9.14.0 — سیستم طراحی «Vega» (پورت از Vega-Agent، AGPL-3.0):
+   تک‌رنگِ نزدیک به صفر — Graphite تیره، یک accent معکوس‌شونده
+   (نزدیک-سفید روی تیره)، سطح‌های تخت + مویینِ hairline. معنا با
+   روشنایی و وزن تایپ منتقل می‌شود، نه با فام. تنها فام‌های باقی:
+   جوهر diff و کاشی‌های تنظیمات. اتمسفر شفقی خاموش است.
+   ============================================================ */
+
+@font-face {
+  font-family: "LM Math";
+  src: url("fonts/LatinModernMath-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  --bg: #0D0D0D;
+  --panel: #1A1A1A;
+  --panel-solid: #1A1A1A;
+  --panel2: #242424;
+  --input-bg: #242424;
+  --hair: #262626;
+  --hair-hi: #383838;
+  --text: #F7F7F7;
+  --muted: #A3A3A3;
+  --faint: #737373;
+  --accent1: #F7F7F7;
+  --accent2: #F7F7F7;
+  --accent3: #E0E0E0;
+  --on-accent: #0D0D0D;
+  --user-bub: #242424;
+  --code-bg: #242424;
+  --code-lang: #737373;
+  --success: #E5E5E5;
+  --danger: #FF453A;
+  --link: #F7F7F7;
+  --surface3: #2F2F2F;
+  --table-head: #2E2E2E;
+  --table-stripe: #292929;
+  --shadow-1: 0 1px 4px rgba(0, 0, 0, 0.3), 0 0 0 1px var(--hair);
+  --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --shadow-3: 0 14px 44px rgba(0, 0, 0, 0.5);
+  --glass-blur: none;
+  --radius: 16px;
+  --radius-lg: 20px;
+}
+
+/* اتمسفر: صفحهٔ تختِ گروهی — بدون سحابی، بدون شهاب، بدون هاله */
+.atmosphere { background: var(--bg); }
+.atmosphere::after,
+.aurora-wash, .orb, .aurora-ribbon, .meteor, .vignette, #particles { display: none !important; }
+.glass { background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.glass::after { display: none; }
+
+/* هدر: تخت، با مویینِ خاکستریِ متحرک هنگام کار */
+.header { background: var(--panel); }
+.header::after {
+  background: linear-gradient(90deg, transparent, var(--accent2), transparent);
+  opacity: 0.5;
+}
+.header-titles h1 { color: var(--text); }
+.status-dot { background: var(--muted); box-shadow: none; }
+.status-dot.busy { background: var(--text); box-shadow: none; }
+
+/* دکمه‌های شیشه‌ای → چیپ تخت */
+.glass-btn { background: var(--panel2); border-color: var(--hair); }
+.glass-btn:hover { border-color: var(--hair-hi); color: var(--text); }
+.glass-btn:hover svg { color: var(--text); }
+.glass-btn:active { background: var(--surface3); }
+
+/* اسپلش و خوش‌آمد: جوهر تخت به‌جای گرادیان */
+.splash-name { background: none; -webkit-background-clip: initial; background-clip: initial; color: var(--text); }
+.splash-fill { background: var(--accent2); }
+.welcome h2 {
+  background: none; -webkit-background-clip: initial; background-clip: initial;
+  color: var(--text); animation: none;
+}
+.mascot-mini, .mascot-hero, #mascot-voice { filter: none; }
+
+/* چیپ‌های پیشنهاد: قرص تخت */
+.chip { background: var(--panel2); border-color: var(--hair); box-shadow: none; backdrop-filter: none; }
+.chip:hover { border-color: var(--hair-hi); color: var(--text); box-shadow: none; }
+
+/* حباب کاربر: چیپ خنثیِ برجسته — بدون گرادیان/سایه/دُم */
+.bubble-user {
+  background: var(--user-bub);
+  border: none;
+  border-radius: 20px;
+  box-shadow: none;
+}
+
+/* پاسخ ایجنت: متن تخت روی صفحه — بدون کارت و نوار accent */
+.bubble-agent {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  padding: 4px 2px;
+}
+.bubble-agent::before { display: none; }
+.bubble-agent.error { border: 1px solid rgba(255, 69, 58, 0.5); border-radius: 14px; padding: 10px 14px; }
+.bubble-agent h1, .bubble-agent h2, .bubble-agent h3 {
+  background: none; -webkit-background-clip: initial; background-clip: initial;
+  color: var(--text); font-weight: 700; padding-right: 0;
+}
+.bubble-agent h1::before, .bubble-agent h2::before { display: none; }
+.bubble-agent a { color: var(--link); border-bottom: 1px solid var(--muted); }
+.bubble-agent blockquote {
+  border-right: 3px solid var(--hair-hi); border-image: none;
+  background: var(--panel2); color: var(--muted);
+}
+.bubble-agent code.inline { background: var(--surface3); color: var(--text); }
+.bubble-agent hr { background: var(--hair); height: 1px; border: none; }
+.bubble-agent li::marker { color: var(--muted); }
+
+/* جدول: سرِ نواری + زبرا، مویینِ محکم‌تر */
+.bubble-agent table { border: 1px solid var(--hair-hi); border-radius: 12px; }
+.bubble-agent th { background: var(--table-head); color: var(--text); }
+.bubble-agent th, .bubble-agent td { border-color: var(--hair); }
+.bubble-agent tr:nth-child(even) td { background: var(--table-stripe); }
+
+/* کارت کد: سطح فرورفتهٔ تخت + کپشن زبانِ کم‌رنگ */
+.code-block { border: 1px solid var(--hair); border-radius: 16px; box-shadow: none; }
+.code-head { background: var(--code-bg); border-bottom: 1px solid var(--hair); }
+.code-lang { color: var(--code-lang); letter-spacing: 0.08em; }
+.code-copy:hover { color: var(--text); border-color: var(--hair-hi); }
+.code-block pre { background: var(--code-bg); color: var(--text); }
+.code-block pre::-webkit-scrollbar-thumb { background: var(--hair-hi); }
+
+/* فرمول ریاضی: بلوک مرکزی و درون‌خطی با فیس serif ریاضی */
+.math-block {
+  display: block; text-align: center; direction: ltr;
+  font-family: "LM Math", "Cambria Math", "STIX Two Math", serif;
+  font-size: 17.5px; margin: 10px 0; color: var(--text);
+}
+.math-inline {
+  direction: ltr; unicode-bidi: embed;
+  font-family: "LM Math", "Cambria Math", "STIX Two Math", serif;
+  font-size: 1.06em;
+}
+
+/* ردیف ابزار: چیپ تخت با تیک خاکستری */
+.tool-row {
+  background: var(--panel2); border: 1px solid var(--hair);
+  box-shadow: none; backdrop-filter: none;
+}
+.tool-row.done { border-color: var(--hair-hi); }
+.tool-spinner { color: var(--muted); }
+.tool-row.done .tool-spinner { color: var(--text); }
+
+/* فوتر پاسخ */
+.foot-btn:hover { color: var(--text); border-color: var(--hair-hi); background: var(--panel2); }
+
+/* تفکر: پنل آرامِ تخت */
+.reasoning { background: var(--panel2); border-color: var(--hair); }
+.reasoning summary::before { color: var(--muted); }
+.reasoning-live { border-color: var(--hair-hi); }
+.stream-caret { background: var(--text); }
+.shimmer { background: linear-gradient(90deg, var(--muted) 25%, var(--text) 50%, var(--muted) 75%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; }
+
+/* کامپوزر: کارت تخت؛ فوکوس = حلقهٔ accent با ۶۰٪ قدرت */
+.composer::before {
+  background: linear-gradient(135deg, rgba(247,247,247,0.6), rgba(247,247,247,0.6));
+  animation: none !important;
+}
+.composer.focused { box-shadow: var(--shadow-2); }
+.icon-btn:hover { color: var(--text); background: var(--panel2); }
+#entry::placeholder { color: var(--faint); }
+
+/* دکمهٔ ارسال: یک دیسکِ تختِ accent — ارسال و توقف هم‌زمین */
+.send-btn {
+  background: var(--accent2); color: var(--on-accent);
+  box-shadow: none;
+}
+.send-btn:hover { box-shadow: none; transform: scale(1.04); }
+.send-btn.stop { background: var(--accent2); color: var(--on-accent); box-shadow: none; }
+.send-btn:disabled { filter: none; background: var(--surface3); color: var(--faint); }
+.send-btn::after { display: none; }
+
+/* دیالوگ‌ها: پنل تخت با مویین */
+.dialog { background: var(--panel); border: 1px solid var(--hair); }
+.dialog-title { background: none; }
+.dialog-actions .glass-btn.primary {
+  background: var(--accent2); border-color: var(--accent2); color: var(--on-accent);
+}
+.dialog-actions .glass-btn.primary:hover { color: var(--on-accent); border-color: var(--accent3); }
+.dialog-actions .glass-btn.danger { color: var(--danger); }
+.dialog-body textarea:focus, .dialog-body input:focus {
+  border-color: rgba(247, 247, 247, 0.6); box-shadow: none;
+}
+.mem-item { background: var(--panel2); box-shadow: none; }
+.mem-del:hover { background: rgba(255, 69, 58, 0.12); }
+
+/* توست و حرف ماسکات */
+.mascot-say { color: var(--text); }
+.voice-wave span { background: var(--accent2); box-shadow: none; }
+.voice-overlay { background: rgba(13, 13, 13, 0.88); backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* اسکرول‌بار خنثی */
+.chat-scroll::-webkit-scrollbar-thumb { background: var(--hair-hi); background-clip: padding-box; }
+.chat-scroll::-webkit-scrollbar-thumb:hover { background: var(--faint); background-clip: padding-box; }

@@ -21,7 +21,10 @@ data class AiReply(val content: String?, val reasoning: String?, val toolCalls: 
 class AiException(
     message: String,
     val httpCode: Int = 0,
-    val retryAfterSeconds: Long = 0
+    val retryAfterSeconds: Long = 0,
+    /** The SERVER's own error text (never the formatted message with request
+     *  ids) — the Key Router matches rate-limit wording against this only. */
+    val serverDetail: String = ""
 ) : Exception(message) {
     /** True when the provider says the DAILY allowance is exhausted —
      *  retrying is pointless until the quota resets (00:00 UTC). */
@@ -60,6 +63,26 @@ class AiClient(userApiKey: String = "", customBaseUrl: String = "", customModel:
     var customBaseUrl: String = customBaseUrl
     var customModel: String = customModel
 
+    /** Sticky rotation cursor for the Key Router (backed by Settings). */
+    internal var keyIndexStore: KeyRouter.IndexStore? = null
+
+    /** The active key of the user's key list (Key Router). Blank list =
+     *  keyless mode. Multiple keys: one per line, up to 50. */
+    private fun activeKey(): String {
+        val keys = KeyRouter.parseKeys(userApiKey)
+        if (keys.isEmpty()) return AiConfig.API_KEY
+        val idx = keyIndexStore?.get() ?: 0
+        return keys[((idx % keys.size) + keys.size) % keys.size]
+    }
+
+    private fun primaryWithKey(key: String) = Provider(
+        customBaseUrl.ifBlank { AiConfig.BASE_URL },
+        customModel.ifBlank { AiConfig.MODEL },
+        key,
+        false,
+        1200L
+    )
+
     private data class Provider(
         val baseUrl: String,
         val model: String,
@@ -73,13 +96,7 @@ class AiClient(userApiKey: String = "", customBaseUrl: String = "", customModel:
     // The primary resolves the key per chat call, so a key saved in
     // Settings takes effect without recreating the client (or the app).
     private val primary
-        get() = Provider(
-            customBaseUrl.ifBlank { AiConfig.BASE_URL },
-            customModel.ifBlank { AiConfig.MODEL },
-            userApiKey.ifBlank { AiConfig.API_KEY },
-            false,
-            1200L
-        )
+        get() = primaryWithKey(activeKey())
     private val fallback = Provider(AiConfig.FALLBACK_BASE_URL, AiConfig.FALLBACK_MODEL, AiConfig.FALLBACK_API_KEY, true, 1100L)
 
     private val http = OkHttpClient.Builder()
@@ -124,29 +141,48 @@ class AiClient(userApiKey: String = "", customBaseUrl: String = "", customModel:
         messages: JSONArray,
         tools: JSONArray?,
         thinking: Boolean = true,
+        effortLevel: Int = 2,
         onEvent: suspend (StreamEvent) -> Unit
     ): AiReply {
         var lastError: AiException? = null
-        val attempts = listOf(
-            primary to true, primary to false,
-            fallback to true, fallback to false
+        // Key Router: silent rotation to the next key on rate limits, even
+        // mid-task. The cursor is sticky across turns when a store is set.
+        val router = KeyRouter(
+            KeyRouter.parseKeys(userApiKey),
+            keyIndexStore?.get() ?: 0,
+            keyIndexStore
         )
-        for ((provider, stream) in attempts) {
+        val attempts = listOf(
+            true to true, true to false,
+            false to true, false to false
+        )
+        for ((isPrimary, stream) in attempts) {
             var tries = 0
             while (tries < 3) {
                 tries++
+                val provider = if (isPrimary) {
+                    primaryWithKey(router.currentKey().ifBlank { AiConfig.API_KEY })
+                } else {
+                    fallback
+                }
                 try {
                     pace(provider.paceMs)
                     return if (stream) {
-                        streamChat(provider, messages, tools, thinking, onEvent)
+                        streamChat(provider, messages, tools, thinking, effortLevel, onEvent)
                     } else {
-                        plainChat(provider, messages, tools, thinking, onEvent)
+                        plainChat(provider, messages, tools, thinking, effortLevel, onEvent)
                     }
                 } catch (e: AiException) {
                     lastError = e
                     // Daily allowance used up: no retry will pass before the
                     // reset — move on to the next provider immediately.
                     if (e.dailyCapReached) break
+                    // Rate limit on a multi-key setup: rotate silently and
+                    // retry right away — rotation does not burn retry budget.
+                    if (isPrimary && KeyRouter.isRateLimit(e) && router.rotate()) {
+                        tries--
+                        continue
+                    }
                     if ((e.httpCode == 429 || e.httpCode == 503) && tries < 3) {
                         delay(retryWaitMs(e, tries))
                         continue
@@ -170,16 +206,24 @@ class AiClient(userApiKey: String = "", customBaseUrl: String = "", customModel:
         messages: JSONArray,
         tools: JSONArray?,
         stream: Boolean,
-        thinking: Boolean
+        thinking: Boolean,
+        effortLevel: Int = 2
     ): String = JSONObject().apply {
         put("model", provider.model)
         put("messages", messages)
         put("max_tokens", 8192)
         if (provider.reasoningParam) {
             put("reasoning", thinking)
-        } else if (!thinking) {
-            // gpt-oss-style providers: minimal reasoning = fast direct answer
-            put("reasoning_effort", "low")
+        } else {
+            // Vega-style thinking levels: low → max, mapped onto the
+            // OpenAI-compatible reasoning_effort scale. Fast mode = low.
+            val effort = when {
+                !thinking -> "low"
+                effortLevel <= 1 -> "low"
+                effortLevel == 2 -> "medium"
+                else -> "high"
+            }
+            put("reasoning_effort", effort)
         }
         if (stream) put("stream", true)
         if (tools != null) {
@@ -209,9 +253,10 @@ class AiClient(userApiKey: String = "", customBaseUrl: String = "", customModel:
         messages: JSONArray,
         tools: JSONArray?,
         thinking: Boolean,
+        effortLevel: Int,
         onEvent: suspend (StreamEvent) -> Unit
     ): AiReply = withContext(Dispatchers.IO) {
-        val call = http.newCall(buildRequest(provider, buildBody(provider, messages, tools, false, thinking)))
+        val call = http.newCall(buildRequest(provider, buildBody(provider, messages, tools, false, thinking, effortLevel)))
         activeCall = call
         try {
             call.execute().use { resp ->
@@ -220,7 +265,8 @@ class AiClient(userApiKey: String = "", customBaseUrl: String = "", customModel:
                     throw AiException(
                         serverMessage(text) ?: "HTTP ${resp.code}",
                         resp.code,
-                        retryAfterSeconds(resp)
+                        retryAfterSeconds(resp),
+                        serverMessage(text) ?: ""
                     )
                 }
                 val reply = parseReply(text)
@@ -248,9 +294,10 @@ class AiClient(userApiKey: String = "", customBaseUrl: String = "", customModel:
         messages: JSONArray,
         tools: JSONArray?,
         thinking: Boolean,
+        effortLevel: Int,
         onEvent: suspend (StreamEvent) -> Unit
     ): AiReply = withContext(Dispatchers.IO) {
-        val call = http.newCall(buildRequest(provider, buildBody(provider, messages, tools, true, thinking)))
+        val call = http.newCall(buildRequest(provider, buildBody(provider, messages, tools, true, thinking, effortLevel)))
         activeCall = call
         val content = StringBuilder()
         val reasoning = StringBuilder()
@@ -263,7 +310,8 @@ class AiClient(userApiKey: String = "", customBaseUrl: String = "", customModel:
                     throw AiException(
                         serverMessage(text) ?: "HTTP ${resp.code}",
                         resp.code,
-                        retryAfterSeconds(resp)
+                        retryAfterSeconds(resp),
+                        serverMessage(text) ?: ""
                     )
                 }
                 val reader = resp.body?.byteStream()?.bufferedReader(Charsets.UTF_8)

@@ -209,7 +209,7 @@ private fun Onboarding(viewModel: AgentViewModel, p: PocketPalette, onDone: () -
             Text(
                 text = if (pagerState.currentPage < pages.size - 1) "بعدی" else "شروع",
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = p.onAccent
             )
         }
         if (pagerState.currentPage < pages.size - 1) {

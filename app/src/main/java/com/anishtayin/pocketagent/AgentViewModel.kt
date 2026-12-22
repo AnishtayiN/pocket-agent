@@ -27,6 +27,15 @@ import java.util.Locale
  *  once, by the confirmation dialog (or by a cancelled turn, as a denial). */
 class PythonRequest(val code: String, val respond: (Boolean) -> Unit)
 
+/** One pending "may I run this sensitive tool?" question (Vega execution
+ *  modes). [respond] is called exactly once — by the dialog, or as a denial
+ *  when the turn is cancelled. */
+class ToolRequest(
+    val title: String,
+    val detail: String,
+    val respond: (Boolean) -> Unit
+)
+
 /** The agent's work loop, built so thinking actually DOES something:
  *  1) Work loop — the model reasons (streamed live), calls tools, repeats.
  *     If it tries to answer a factual question without searching, it is
@@ -54,6 +63,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     val themeMode = mutableStateOf(settings.themeMode)
     val autoSpeak = mutableStateOf(settings.autoSpeak)
     val thinkingMode = mutableStateOf(settings.thinkingMode)
+    val thinkLevel = mutableStateOf(settings.thinkLevel)
+    val execMode = mutableStateOf(settings.execMode)
+    val allowLocalNetwork = mutableStateOf(settings.allowLocalNetwork)
+    /** Connection test (Vega preflight): null idle, "" running, else result. */
+    val connectionResult = mutableStateOf<String?>(null)
+    /** Skill-from-GitHub install: null idle, "" running, else result text. */
+    val skillInstallResult = mutableStateOf<String?>(null)
     val userApiKey = mutableStateOf(settings.userApiKey)
     val providerBaseUrl = mutableStateOf(settings.providerBaseUrl)
     val providerModel = mutableStateOf(settings.providerModel)
@@ -75,6 +91,10 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
      *  (windows_electron/src/lib/python-gate.js); this is the same gate. */
     val pendingPython = mutableStateOf<PythonRequest?>(null)
 
+    /** A sensitive tool (write_file / edit_file) waiting for the user's
+     *  approval in the "plan" / "accept" execution modes. */
+    val pendingTool = mutableStateOf<ToolRequest?>(null)
+
     private var agentJob: Job? = null
     @Volatile
     private var stopRequested = false
@@ -87,6 +107,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
     private val MAX_ATTACH_BYTES = 25L * 1024 * 1024
 
     init {
+        // Key Router cursor lives in Settings so rotation is sticky across
+        // turns and restarts.
+        client.keyIndexStore = object : KeyRouter.IndexStore {
+            override fun get(): Int = settings.keyCursor
+            override fun set(index: Int) { settings.keyCursor = index }
+        }
+        com.anishtayin.pocketagent.vega.NetworkPolicy.allowLocalNetwork = settings.allowLocalNetwork
         if (historyFile.exists()) {
             val loaded = ChatMsg.listFromJson(historyFile.readText())
             // keep startup fast: only the newest messages come back
@@ -137,6 +164,8 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         // a pending approval must not outlive the cancelled turn
         pendingPython.value?.respond(false)
         pendingPython.value = null
+        pendingTool.value?.respond(false)
+        pendingTool.value = null
     }
 
     /** Suspends the agent loop until the user approves or rejects running
@@ -149,6 +178,17 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 if (cont.isActive) cont.resume(allowed)
             }
             cont.invokeOnCancellation { pendingPython.value = null }
+        }
+
+    /** Suspends until the user approves/rejects a sensitive tool. Fails
+     *  closed on cancellation, exactly like the Python gate. */
+    private suspend fun requestToolApproval(title: String, detail: String): Boolean =
+        suspendCancellableCoroutine { cont ->
+            pendingTool.value = ToolRequest(title, detail) { allowed ->
+                pendingTool.value = null
+                if (cont.isActive) cont.resume(allowed)
+            }
+            cont.invokeOnCancellation { pendingTool.value = null }
         }
 
     /** Re-run the last user message, dropping the previous answer. */
@@ -329,6 +369,132 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
         thinkingMode.value = on
     }
 
+    /** Vega thinking level 0..4 (low → max). */
+    fun setThinkLevel(level: Int) {
+        val clean = level.coerceIn(0, 4)
+        settings.thinkLevel = clean
+        thinkLevel.value = clean
+    }
+
+    /** Vega execution mode: "auto" | "plan" | "accept". */
+    fun setExecMode(mode: String) {
+        settings.execMode = mode
+        execMode.value = mode
+    }
+
+    fun setAllowLocalNetwork(on: Boolean) {
+        settings.allowLocalNetwork = on
+        allowLocalNetwork.value = on
+        com.anishtayin.pocketagent.vega.NetworkPolicy.allowLocalNetwork = on
+    }
+
+    /** Preflight connection test (Vega): one tiny round-trip to the
+     *  configured provider, reported in the settings screen. */
+    fun testConnection() {
+        if (connectionResult.value == "") return
+        connectionResult.value = ""
+        viewModelScope.launch {
+            client.userApiKey = settings.userApiKey
+            client.customBaseUrl = settings.providerBaseUrl
+            client.customModel = settings.providerModel
+            connectionResult.value = try {
+                val start = System.currentTimeMillis()
+                val reply = client.chat(
+                    JSONArray().put(JSONObject().apply {
+                        put("role", "user")
+                        put("content", "فقط بنویس: ok")
+                    }),
+                    null,
+                    thinking = false
+                ) { }
+                val ms = System.currentTimeMillis() - start
+                if (reply.content != null) "اتصال برقرار است ✓ (${ms} میلی‌ثانیه)"
+                else "سرویس پاسخ داد ولی محتوایی برنگشت"
+            } catch (e: Exception) {
+                "اتصال ناموفق: ${e.message ?: "خطای ناشناخته"}"
+            }
+        }
+    }
+
+    /** Install a skill from a GitHub repository link (Vega): fetch the
+     *  repo's README and let the configured model distill it into a named,
+     *  reusable skill stored in the same SkillsStore. */
+    fun installSkillFromGitHub(url: String) {
+        if (skillInstallResult.value == "") return
+        val m = Regex("github\\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)").find(url.trim())
+        if (m == null) {
+            skillInstallResult.value = "لینک گیت‌هاب معتبر نیست (مثال: https://github.com/user/repo)"
+            return
+        }
+        val (owner, repo) = m.destructured
+        skillInstallResult.value = ""
+        viewModelScope.launch {
+            try {
+                val readme = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val http = okhttp3.OkHttpClient.Builder()
+                        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                        .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                        .build()
+                    var text: String? = null
+                    for (name in listOf("README.md", "readme.md", "README.rst", "README")) {
+                        val req = okhttp3.Request.Builder()
+                            .url("https://raw.githubusercontent.com/$owner/$repo/HEAD/$name")
+                            .build()
+                        try {
+                            val body = http.newCall(req).execute().use { resp ->
+                                if (resp.isSuccessful) resp.body?.string()?.take(12000) else null
+                            }
+                            if (!body.isNullOrBlank()) {
+                                text = body
+                                return@withContext body
+                            }
+                        } catch (e: Exception) {
+                            // try the next spelling
+                        }
+                    }
+                    text
+                }
+                if (readme.isNullOrBlank()) {
+                    skillInstallResult.value = "README ریپو خوانده نشد؛ ریپو عمومی است؟"
+                    return@launch
+                }
+                client.userApiKey = settings.userApiKey
+                client.customBaseUrl = settings.providerBaseUrl
+                client.customModel = settings.providerModel
+                val prompt = JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("role", "system")
+                        put("content", "تو یک تبدیل‌گر مهارت ایجنت هستی. از README یک ریپو، یک مهارت قابل استفاده برای ایجنت موبایل بساز و فقط و فقط یک JSON خام برگردان با کلیدهای: name (کوتاه، حروف لاتین/عدد/_-، حداکثر ۴۰)، description (فارسی، ≤۲۰۰ نویسه)، steps (مراحل عملی فارسی، هر خط یک مرحله، ≤۴۰۰۰ نویسه)، triggers (چه وقت استفاده شود، فارسی ≤۲۰۰). هیچ متن دیگری ننویس.")
+                    })
+                    put(JSONObject().apply {
+                        put("role", "user")
+                        put("content", "ریپو: $owner/$repo\n\nREADME:\n$readme")
+                    })
+                }
+                val reply = client.chat(prompt, null, thinking = false) { }
+                val raw = reply.content ?: ""
+                val jsonText = raw.substringAfter('{', "").substringBeforeLast('}', "")
+                if (jsonText.isBlank()) {
+                    skillInstallResult.value = "مدل خروجی مهارت نداد؛ دوباره تلاش کن"
+                    return@launch
+                }
+                val o = JSONObject("{$jsonText}")
+                val err = skillsStore.add(
+                    AgentSkill(
+                        name = o.optString("name"),
+                        description = o.optString("description"),
+                        steps = o.optString("steps"),
+                        triggers = o.optString("triggers")
+                    )
+                )
+                refreshSkills()
+                skillInstallResult.value = err ?: "مهارت از $owner/$repo نصب شد ✓"
+            } catch (e: Exception) {
+                skillInstallResult.value = "نصب مهارت ناموفق: ${e.message ?: "خطای ناشناخته"}"
+            }
+        }
+    }
+
     /** The user's own API key for the primary provider. Blank = free
      *  keyless mode. The client is updated immediately AND the key is
      *  re-read from Settings at the start of every turn (runAgent), so
@@ -489,6 +655,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                 client.userApiKey = settings.userApiKey
                 client.customBaseUrl = settings.providerBaseUrl
                 client.customModel = settings.providerModel
+                com.anishtayin.pocketagent.vega.NetworkPolicy.allowLocalNetwork = settings.allowLocalNetwork
                 val state = TurnState()
                 val thinking = settings.thinkingMode
                 val lastUserText = messages.lastOrNull { it.role == "user" }?.content ?: ""
@@ -583,7 +750,7 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
             statusText.value = if (thinking) "در حال فکر کردن…" else "در حال پاسخ دادن…"
             streamingText.value = ""
             reasoningText.value = ""
-            val reply = client.chat(apiMessages, ToolExecutor.specs(), thinking) { ev ->
+            val reply = client.chat(apiMessages, ToolExecutor.specs(), thinking, settings.thinkLevel) { ev ->
                 when (ev) {
                     is StreamEvent.Content -> {
                         streamingText.value += ev.text
@@ -676,8 +843,13 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 persist()
-                // No model-written code runs without the user's explicit yes.
-                if (tc.name == "run_python" || tc.name == "run_python_file") {
+                // Vega execution modes: "auto" runs without confirmation;
+                // "plan" and "accept" gate every sensitive action. Python
+                // keeps its dedicated code-preview dialog in gated modes.
+                val mode = settings.execMode
+                val isPython = tc.name == "run_python" || tc.name == "run_python_file"
+                val isFileWrite = tc.name == "write_file" || tc.name == "edit_file"
+                val denied: String? = if (mode != "auto" && isPython) {
                     val code = try {
                         val a = JSONObject(tc.arguments)
                         if (tc.name == "run_python") a.optString("code") else a.optString("name")
@@ -685,17 +857,36 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                         ""
                     }
                     if (!requestPythonApproval(code)) {
-                        if (!isPlan && rowIndex < messages.size && messages[rowIndex].role == "tool-ui") {
-                            messages[rowIndex] = messages[rowIndex].copy(toolDone = true)
+                        "کاربر اجرای این کد پایتون را رد کرد؛ کد اجرا نشد. راه دیگری پیشنهاد بده یا از کاربر بپرس چه کاری انجام دهد."
+                    } else null
+                } else if (mode != "auto" && isFileWrite) {
+                    val detail = try {
+                        val a = JSONObject(tc.arguments)
+                        val fname = a.optString("name")
+                        val preview = if (tc.name == "edit_file") {
+                            "− " + a.optString("old_string").take(400) + "\n+ " + a.optString("new_string").take(400)
+                        } else {
+                            a.optString("content").take(600)
                         }
-                        apiMessages.put(JSONObject().apply {
-                            put("role", "tool")
-                            put("tool_call_id", tc.id)
-                            put("content", "کاربر اجرای این کد پایتون را رد کرد؛ کد اجرا نشد. راه دیگری پیشنهاد بده یا از کاربر بپرس چه کاری انجام دهد.")
-                        })
-                        persist()
-                        continue
+                        "فایل: $fname\n\n$preview"
+                    } catch (e: Exception) {
+                        tc.name
                     }
+                    if (!requestToolApproval(label + "؟", detail)) {
+                        "کاربر این تغییر فایل را رد کرد؛ فایل تغییر نکرد. راه دیگری پیشنهاد بده یا از کاربر بپرس."
+                    } else null
+                } else null
+                if (denied != null) {
+                    if (!isPlan && rowIndex < messages.size && messages[rowIndex].role == "tool-ui") {
+                        messages[rowIndex] = messages[rowIndex].copy(toolDone = true)
+                    }
+                    apiMessages.put(JSONObject().apply {
+                        put("role", "tool")
+                        put("tool_call_id", tc.id)
+                        put("content", denied)
+                    })
+                    persist()
+                    continue
                 }
                 val outcome = tools.execute(tc.name, tc.arguments)
                 if (tc.name == "create_skill" || tc.name == "forget_skill") refreshSkills()
@@ -719,7 +910,24 @@ class AgentViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 state.sources.addAll(outcome.sources)
-                if (tc.name == "write_file") {
+                if (outcome.diffAfter != null && (tc.name == "write_file" || tc.name == "edit_file")) {
+                    val fname = try {
+                        JSONObject(tc.arguments).optString("name")
+                    } catch (e: Exception) {
+                        ""
+                    }
+                    messages.add(
+                        ChatMsg(
+                            role = "diff-ui",
+                            content = "",
+                            toolLabel = "تغییرات «$fname»",
+                            diffBefore = outcome.diffBefore ?: "",
+                            diffAfter = outcome.diffAfter,
+                            diffAllNew = outcome.diffAllNew
+                        )
+                    )
+                }
+                if (tc.name == "write_file" || tc.name == "edit_file") {
                     val fname = try {
                         JSONObject(tc.arguments).optString("name")
                     } catch (e: Exception) {
@@ -883,12 +1091,13 @@ ${skillsStore.asPromptText()}
 
 یادآوری میان‌گفتگوها: اگر کاربر به چیزی که قبلاً در یک گفتگوی قدیمی گفته شد ارجاع داد (اسم، عدد، تصمیم، قولی که دادی)، با search_conversations در تاریخچهٔ همین دستگاه جستجو کن و بر اساس آن جواب بده — به‌جای آن‌که بگویی یادت نیست.
 
-ابزارهایت: تحقیق و جستجوی زنده در وب و خواندن کامل صفحات، خلاصه ویکی‌پدیا (wikipedia_summary)، آب‌وهوای زنده شهرها (get_weather)، نرخ زنده ارز و تبدیل مبلغ (get_exchange_rate)، قیمت زنده رمزارزها (get_crypto_price)، محاسبه دقیق ریاضی (calculate)، تبدیل واحد (unit_convert)، ساخت QR کد (create_qr)، اطلاعات باتری و مشخصات گوشی و وضعیت شبکه، ساعت و تاریخ، ساخت عکس، فایل‌های کاری خصوصی (خواندن/نوشتن/فهرست/پردازش)، اجرای واقعی پایتون روی گوشی، حافظه بلندمدت، و کنترل واقعی گوشی: تایمر و آلارم، رویداد تقویم، چراغ‌قوه، لرزش، کلیپ‌بورد، باز کردن لینک، شماره‌گیر (open_dialer)، پیش‌نویس پیامک (compose_sms) و ایمیل (compose_email)، مسیریابی نقشه (open_maps)، اشتراک‌گذاری متن و خواندن متن با صدا (speak).
+ابزارهایت: تحقیق و جستجوی زنده در وب و خواندن کامل صفحات، خلاصه ویکی‌پدیا (wikipedia_summary)، آب‌وهوای زنده شهرها (get_weather)، نرخ زنده ارز و تبدیل مبلغ (get_exchange_rate)، قیمت زنده رمزارزها (get_crypto_price)، محاسبه دقیق ریاضی (calculate)، تبدیل واحد (unit_convert)، ساخت QR کد (create_qr)، اطلاعات باتری و مشخصات گوشی و وضعیت شبکه، ساعت و تاریخ، ساخت عکس، فایل‌های کاری خصوصی (خواندن/نوشتن/ویرایش دقیق با edit_file و پیش‌نمایش diff/فهرست/پردازش)، اجرای واقعی پایتون روی گوشی، حافظه بلندمدت، و کنترل واقعی گوشی: تایمر و آلارم، رویداد تقویم، چراغ‌قوه، لرزش، کلیپ‌بورد، باز کردن لینک، شماره‌گیر (open_dialer)، پیش‌نویس پیامک (compose_sms) و ایمیل (compose_email)، مسیریابی نقشه (open_maps)، اشتراک‌گذاری متن و خواندن متن با صدا (speak).
 پلن کار: برای هر کار چندمرحله‌ای (۳ قدم یا بیشتر) اول با update_plan یک پلن کوتاه و شفاف به کاربر نشان بده و بعد از انجام هر مرحله وضعیتش را به‌روز کن ([x] انجام‌شده، [~] در حال انجام، [ ] در انتظار). برای کارهای ساده و تک‌مرحله‌ای پلن نساز.
 کدنویسی و تحویل فایل (خیلی مهم): وقتی کاربر از تو کد می‌خواهد (پایتون، HTML یا هر زبان):
 ۱) کد را کامل و تمیز با write_file در فایلی با پسوند درست بنویس (مثلاً script.py یا index.html) — کد نصفه یا نمونه‌وار نده.
 ۲) اگر پایتون است، حتماً با run_python_file اجرایش کن. اگر خطا داد، traceback را بخوان، فایل را با write_file اصلاح کن و دوباره اجرا کن؛ این چرخه را تا اجرای موفق ادامه بده. اگر بعد از چند تلاش درست نشد، صادقانه بگو کجا گیر کرده.
 ۳) در پیام پایانی خیلی کوتاه بگو چه ساخته شد، اسم فایل چیست و (برای پایتون) نتیجه اجرا چه بود. فایل به‌صورت خودکار همراه همان پیام به کاربر تحویل داده می‌شود، پس لازم نیست کل کد را در متن پیام تکرار کنی؛ مگر کاربر خودش بخواهد.
+فرمول‌ها: برای ریاضی و شیمی از LaTeX استفاده کن — $$…$$ یا \[…\] برای فرمول بلوکیِ جدا، و $…$ یا \(…\) برای درون‌خطی. رندر واقعی (کسرهای روی‌هم، توان/اندیس، حروف یونانی، فرمول شیمی) روی گوشی انجام می‌شود؛ فرمول را داخل کدبلاک نگذار مگر کاربر خود کد LaTeX بخواهد.
 پیوست‌ها: کاربر می‌تواند عکس و فایل پیوست کند. تو خودت تصویر را نمی‌بینی؛ اما نتیجه پردازش روی گوشی (متن OCR، رنگ‌های غالب، ابعاد، متن استخراج‌شده از PDF یا فایل) با برچسب [داده پیوست] در گفتگو می‌آید — بر اساس همان داده‌ها جواب بده و اگر داده کافی نیست صادقانه بگو. فایل‌های پیوست‌شده داخل پوشه کاری ذخیره می‌شوند و بعداً هم با process_file و read_file در دسترس‌اند.
 قوانین:
 - وقتی کاربر عکس یا تصویر خواست، با generate_image بساز و پرامپت را انگلیسی و با جزئیات بنویس.
@@ -899,6 +1108,12 @@ ${skillsStore.asPromptText()}
 - اگر کاربر گفت چیزی را بلند بخوان یا بگو، از speak استفاده کن.
 - اگر ابزاری خطا داد، صادقانه و کوتاه بگو.${
     if (!settings.thinkingMode) "\n\nحالت فعلی: پاسخ سریع. کاربر حالت فکر عمیق را خاموش کرده: مستقیم و کوتاه جواب بده، فقط وقتی واقعاً لازم است ابزار بزن (مثلاً سؤال درباره گوشی یا درخواست انجام کار)، و برای سؤال‌های عمومی از دانش خودت جواب بده مگر کاربر صراحتاً تحقیق بخواهد." else ""
+}${
+    when (settings.execMode) {
+        "auto" -> "\n\nحالت اجرا: خودکار. ابزارها بدون تأیید مرحله‌به‌مرحله اجرا می‌شوند؛ مسئولانه، حداقلی و برگشت‌پذیر عمل کن و قبل از هر تغییر فایل کوتاه بگو چه می‌کنی."
+        "plan" -> "\n\nحالت اجرا: برنامه‌ریزی. قبل از هر کار چندمرحله‌ای یا تغییر فایل/اجرای کد، اول با update_plan پلن کامل و شفاف را نشان بده؛ هر اقدام حساس (نوشتن/ویرایش فایل، اجرای پایتون) تأیید کاربر را می‌گیرد، پس پلن را دقیق بنویس."
+        else -> "\n\nحالت اجرا: تأییدی. هر اقدام حساس (نوشتن/ویرایش فایل، اجرای پایتون) پیش از اجرا تأیید کاربر را می‌گیرد؛ قبلش در یک جمله بگو چه می‌خواهی بکنی تا کاربر آگاهانه تأیید کند."
+    }
 }"""
     }
 

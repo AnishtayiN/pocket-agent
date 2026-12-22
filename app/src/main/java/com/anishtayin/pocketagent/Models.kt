@@ -16,6 +16,9 @@ data class ChatMsg(
     val filePath: String? = null,     // a file the agent delivered with this message
     val sources: String? = null,      // newline-joined web source URLs for this answer
     val reasoning: String? = null,    // the model's thinking text for this answer
+    val diffBefore: String? = null,   // "diff-ui": narrowed before/after of a file edit
+    val diffAfter: String? = null,
+    val diffAllNew: Boolean = false,  // file created from scratch
     val time: Long = System.currentTimeMillis()
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
@@ -30,6 +33,9 @@ data class ChatMsg(
         filePath?.let { put("filePath", it) }
         sources?.let { put("sources", it) }
         reasoning?.let { put("reasoning", it) }
+        diffBefore?.let { put("diffBefore", it) }
+        diffAfter?.let { put("diffAfter", it) }
+        put("diffAllNew", diffAllNew)
         put("time", time)
     }
 
@@ -46,6 +52,9 @@ data class ChatMsg(
             filePath = o.optString("filePath").ifBlank { null },
             sources = o.optString("sources").ifBlank { null },
             reasoning = o.optString("reasoning").ifBlank { null },
+            diffBefore = o.optString("diffBefore").ifBlank { null },
+            diffAfter = o.optString("diffAfter").ifBlank { null },
+            diffAllNew = o.optBoolean("diffAllNew", false),
             time = o.optLong("time", 0L)
         )
 

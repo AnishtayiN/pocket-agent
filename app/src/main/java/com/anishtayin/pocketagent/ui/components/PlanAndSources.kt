@@ -83,7 +83,7 @@ internal fun PlanCard(plan: String) {
                     .background(p.accent),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.Checklist, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.Checklist, contentDescription = null, tint = p.onAccent, modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.width(9.dp))
             Text(

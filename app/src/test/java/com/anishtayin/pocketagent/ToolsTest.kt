@@ -60,8 +60,8 @@ class ToolsTest {
     // ---------- specs ----------
 
     @Test
-    fun specs_hasFortyFiveTools() {
-        assertEquals(45, ToolExecutor.specs().length())
+    fun specs_hasFortySixTools() {
+        assertEquals(46, ToolExecutor.specs().length())
     }
 
     @Test

@@ -20,6 +20,8 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import com.anishtayin.pocketagent.vega.Diff
+import com.anishtayin.pocketagent.vega.NetworkPolicy
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +61,12 @@ import kotlin.math.tan
 data class ToolOutcome(
     val text: String,
     val imagePath: String? = null,
-    val sources: List<String> = emptyList()
+    val sources: List<String> = emptyList(),
+    // Vega-style change preview: narrowed before/after of a file write/edit,
+    // rendered as a unified diff card in the chat.
+    val diffBefore: String? = null,
+    val diffAfter: String? = null,
+    val diffAllNew: Boolean = false
 )
 
 /** The agent's hands: device info & controls (flashlight, vibration,
@@ -99,7 +106,12 @@ class ToolExecutor(
                 "web_fetch" -> ToolOutcome(webFetch(args.getString("url")))
                 "web_research" -> webResearch(args.getString("query"))
                 "generate_image" -> generateImage(args.getString("prompt"))
-                "write_file" -> ToolOutcome(writeFile(args.getString("name"), args.getString("content")))
+                "write_file" -> writeFile(args.getString("name"), args.getString("content"))
+                "edit_file" -> editFile(
+                    args.getString("name"),
+                    args.getString("old_string"),
+                    args.getString("new_string")
+                )
                 "read_file" -> ToolOutcome(readFile(args.getString("name")))
                 "list_files" -> ToolOutcome(listFiles())
                 "save_memory" -> ToolOutcome(saveMemory(args.getString("fact")))
@@ -363,6 +375,11 @@ class ToolExecutor(
     }
 
     private suspend fun webFetch(url: String): String {
+        try {
+            NetworkPolicy.requireSafeHttps(url)
+        } catch (e: SecurityException) {
+            return "آدرس مسدود شد: ${e.message}"
+        }
         val fetched = try {
             fetchRaw(url)
         } catch (e: Exception) {
@@ -416,6 +433,7 @@ class ToolExecutor(
         sb.appendLine("\n— متن کامل منابع برتر —")
         for ((i, h) in top.withIndex()) {
             val fetched = try {
+                NetworkPolicy.requireSafeHttps(h.url)
                 fetchRaw(h.url)
             } catch (e: Exception) {
                 null
@@ -478,12 +496,45 @@ class ToolExecutor(
      *  OOM the app before it is truncated. */
     private val readMaxBytes = 2L * 1024 * 1024
 
-    private fun writeFile(name: String, content: String): String {
-        val f = safeFile(name) ?: return "نام فایل مجاز نیست"
-        if (content.length > writeMaxChars) return "محتوا بیش از اندازه بزرگ است (حداکثر ۱ مگابایت)"
+    private fun writeFile(name: String, content: String): ToolOutcome {
+        val f = safeFile(name) ?: return ToolOutcome("نام فایل مجاز نیست")
+        if (content.length > writeMaxChars) return ToolOutcome("محتوا بیش از اندازه بزرگ است (حداکثر ۱ مگابایت)")
+        val before = if (f.exists() && f.length() <= readMaxBytes) f.readText() else ""
+        val created = !f.exists()
         f.parentFile?.mkdirs()
         f.writeText(content)
-        return "فایل «$name» نوشته شد (${content.length} نویسه)"
+        val hunk = if (created) Diff.created(content) else Diff.hunk(before, content)
+        return ToolOutcome(
+            text = "فایل «$name» نوشته شد (${content.length} نویسه، +${hunk.added} −${hunk.removed})",
+            diffBefore = if (hunk.isEmpty()) null else hunk.before,
+            diffAfter = if (hunk.isEmpty()) null else hunk.after,
+            diffAllNew = created
+        )
+    }
+
+    /** Vega-style precise edit: replace an EXACT, unique occurrence of
+     *  [oldString] with [newString]. Fails closed on zero or multiple
+     *  matches so a model guess can never silently corrupt a file. */
+    private fun editFile(name: String, oldString: String, newString: String): ToolOutcome {
+        val f = safeFile(name) ?: return ToolOutcome("نام فایل مجاز نیست")
+        if (!f.exists()) return ToolOutcome("فایل «$name» وجود ندارد")
+        if (f.length() > readMaxBytes) return ToolOutcome("فایل بزرگ‌تر از ۲ مگابایت است و ویرایش نمی‌شود")
+        if (oldString.isEmpty()) return ToolOutcome("old_string خالی است؛ متن دقیقِ فعلی را بده")
+        if (oldString == newString) return ToolOutcome("تغییری درخواست نشده: old_string و new_string یکی‌اند")
+        val before = f.readText()
+        val count = Regex(Regex.escape(oldString)).findAll(before).count()
+        if (count == 0) return ToolOutcome("متن old_string در فایل پیدا نشد؛ با read_file متن دقیق را بخوان و دوباره تلاش کن")
+        if (count > 1) return ToolOutcome("old_string ${count} بار در فایل هست؛ بخش بزرگ‌تری بده تا یکتا شود")
+        val after = before.replace(oldString, newString)
+        if (after.length > writeMaxChars) return ToolOutcome("نتیجه ویرایش بیش از اندازه بزرگ است")
+        f.writeText(after)
+        val hunk = Diff.hunk(before, after)
+        return ToolOutcome(
+            text = "فایل «$name» ویرایش شد (+${hunk.added} −${hunk.removed})",
+            diffBefore = if (hunk.isEmpty()) null else hunk.before,
+            diffAfter = if (hunk.isEmpty()) null else hunk.after,
+            diffAllNew = false
+        )
     }
 
     private fun readFile(name: String): String {
@@ -1074,6 +1125,7 @@ class ToolExecutor(
             "get_current_time" -> "ساعت و تاریخ"
             "web_search" -> "جستجو در وب"
             "web_fetch" -> "خواندن صفحه وب"
+            "edit_file" -> "ویرایش فایل"
             "web_research" -> "تحقیق عمیق در وب"
             "generate_image" -> "ساخت عکس"
             "write_file" -> "نوشتن فایل"
@@ -1152,6 +1204,9 @@ class ToolExecutor(
                 put(fn("write_file", "Write a text file into the app's private workspace (for code, notes, drafts).",
                     JSONObject().put("name", strProp("File name, e.g. note.txt or Main.kt")).put("content", strProp("Full file content")),
                     listOf("name", "content")))
+                put(fn("edit_file", "Precisely edit an existing workspace file: replace ONE exact, unique occurrence of old_string with new_string. Read the file first so old_string matches verbatim (including whitespace). The user sees a diff preview of the change.",
+                    JSONObject().put("name", strProp("File name")).put("old_string", strProp("Exact current text to replace (must be unique in the file)")).put("new_string", strProp("Replacement text")),
+                    listOf("name", "old_string", "new_string")))
                 put(fn("read_file", "Read a text file from the app's private workspace.",
                     JSONObject().put("name", strProp("File name")), listOf("name")))
                 put(fn("list_files", "List files in the app's private workspace.", none, emptyList()))

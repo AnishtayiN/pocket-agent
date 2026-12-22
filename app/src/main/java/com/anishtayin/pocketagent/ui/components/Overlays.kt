@@ -71,6 +71,9 @@ internal fun AmbientField(
     p: PocketPalette,
     modifier: Modifier = Modifier
 ) {
+    // Vega flat page: zero orb alpha means no ambient sky at all — the
+    // background is a plain grouped surface, not a nebula.
+    if (p.orbAlpha <= 0f) return
     val t = rememberInfiniteTransition(label = "ambient")
     val phase1 by t.animateFloat(
         initialValue = 0f, targetValue = (2 * PI).toFloat(),
@@ -352,7 +355,7 @@ internal fun AuraDialog(
                         containerColor = if (danger) p.danger else p.accent2
                     )
                 ) {
-                    Text(confirmLabel, color = Color.White)
+                    Text(confirmLabel, color = p.onAccent)
                 }
             }
         }

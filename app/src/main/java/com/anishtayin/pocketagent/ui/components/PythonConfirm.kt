@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.anishtayin.pocketagent.PythonRequest
+import com.anishtayin.pocketagent.ToolRequest
 
 /**
  * Explicit confirmation before any model-written Python runs on the device.
@@ -49,6 +50,37 @@ internal fun PythonConfirmDialog(request: PythonRequest, onDecision: (Boolean) -
         },
         confirmButton = {
             TextButton(onClick = { onDecision(true) }) { Text("اجرا کن") }
+        },
+        dismissButton = {
+            TextButton(onClick = { onDecision(false) }) { Text("لغو") }
+        }
+    )
+}
+
+/** Vega execution modes: confirmation before a sensitive file action
+ *  (write_file / edit_file) in "plan" / "accept" modes. Dismissing counts
+ *  as a refusal — the gate fails closed. */
+@Composable
+internal fun ToolConfirmDialog(request: ToolRequest, onDecision: (Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onDecision(false) },
+        title = { Text(request.title) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = "ایجنت می‌خواهد این تغییر را در پوشه کاری انجام دهد. پیش از اجازه، تغییر را بخوان.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = request.detail.take(2000),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onDecision(true) }) { Text("انجام بده") }
         },
         dismissButton = {
             TextButton(onClick = { onDecision(false) }) { Text("لغو") }

@@ -107,7 +107,7 @@ function createMascot(canvas, options) {
       novaCosmos.ring = new THREE.Mesh(
         new THREE.TorusGeometry(1.75, 0.012, 8, 110),
         new THREE.MeshBasicMaterial({
-          color: new THREE.Color('#22D3EE'), transparent: true, opacity: 0.35,
+          color: new THREE.Color('#E5E5E5'), transparent: true, opacity: 0.35,
           blending: THREE.AdditiveBlending, depthWrite: false,
         })
       );
@@ -119,7 +119,7 @@ function createMascot(canvas, options) {
       if (THREE.Sprite && THREE.SpriteMaterial) {
         const rim = new THREE.Sprite(new THREE.SpriteMaterial({
           map: makeGlowTexture(),
-          color: new THREE.Color('#7DD3FC'),
+          color: new THREE.Color('#D4D4D4'),
           transparent: true, opacity: 0.5,
           blending: THREE.AdditiveBlending, depthWrite: false,
         }));
@@ -131,7 +131,7 @@ function createMascot(canvas, options) {
   } catch (_e) { /* بدون غبار هم کاراکتر کامل است */ }
 
   const bodyMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color("#4F46E5"),
+    color: new THREE.Color("#4A4A4A"),
     roughness: 0.16,
     metalness: 0.08,
     clearcoat: 1.0,
@@ -146,7 +146,7 @@ function createMascot(canvas, options) {
 
   /* پوستهٔ Fresnel دور سر */
   const shellMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color("#7DD3FC"),
+    color: new THREE.Color("#D4D4D4"),
     transparent: true,
     opacity: 0.28,
     depthWrite: false,
@@ -162,7 +162,7 @@ function createMascot(canvas, options) {
   torso.scale.set(1, 0.9, 0.95);
   bodyGroup.add(torso);
   const pawMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color("#818CF8"), roughness: 0.2, clearcoat: 0.8,
+    color: new THREE.Color("#8C8C8C"), roughness: 0.2, clearcoat: 0.8,
   });
   [-0.26, 0.26].forEach(function (x) {
     const paw = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 20), pawMat);
@@ -205,10 +205,10 @@ function createMascot(canvas, options) {
   }
 
   /* گرادیان شفقی با نورهای رنگی (فیروزه‌ای از چپ، بنفش از راست) */
-  const keyLight = new THREE.PointLight(new THREE.Color("#22D3EE"), 22, 30);
+  const keyLight = new THREE.PointLight(new THREE.Color("#E5E5E5"), 22, 30);
   keyLight.position.set(-3.4, 2.6, 3.2);
   scene.add(keyLight);
-  const rimLight = new THREE.PointLight(new THREE.Color("#C084FC"), 20, 30);
+  const rimLight = new THREE.PointLight(new THREE.Color("#A3A3A3"), 20, 30);
   rimLight.position.set(3.4, -1.6, 2.6);
   scene.add(rimLight);
   /* نورِ پشت برای لبهٔ روشن بالای بدنه */
@@ -220,7 +220,7 @@ function createMascot(canvas, options) {
   /* هایلایت specular روی سر (برق شیشه‌ای بالا-چپ) */
   const highlight = new THREE.Mesh(
     new THREE.SphereGeometry(0.22, 24, 24),
-    new THREE.MeshBasicMaterial({ color: "#EAF6FF", transparent: true, opacity: 0.85 })
+    new THREE.MeshBasicMaterial({ color: "#F2F2F2", transparent: true, opacity: 0.85 })
   );
   highlight.position.set(-0.38, 1.0, 0.85);
   highlight.scale.set(1, 0.62, 0.55);
@@ -241,8 +241,8 @@ function createMascot(canvas, options) {
   const eyeMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color("#0B1024"), roughness: 0.06, clearcoat: 1,
   });
-  const irisMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#22D3EE") });
-  const irisMat2 = new THREE.MeshBasicMaterial({ color: new THREE.Color("#818CF8") });
+  const irisMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#E5E5E5") });
+  const irisMat2 = new THREE.MeshBasicMaterial({ color: new THREE.Color("#8C8C8C") });
   const pupilMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#05070F") });
   const sparkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#FFFFFF") });
   const inkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color("#0B1024") });
@@ -415,14 +415,14 @@ function createMascot(canvas, options) {
   /* --- حلقه‌های مداری: حلقهٔ اصلی + حلقهٔ نازکِ خلاف‌جهت + ذرات با دنباله --- */
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(2.15, 0.028, 10, 96),
-    new THREE.MeshBasicMaterial({ color: "#22D3EE", transparent: true, opacity: 0.65 })
+    new THREE.MeshBasicMaterial({ color: "#E5E5E5", transparent: true, opacity: 0.65 })
   );
   ring.rotation.x = Math.PI / 2.4;
   bodyGroup.add(ring);
 
   const ring2 = new THREE.Mesh(
     new THREE.TorusGeometry(1.95, 0.014, 8, 80),
-    new THREE.MeshBasicMaterial({ color: "#C084FC", transparent: true, opacity: 0.45 })
+    new THREE.MeshBasicMaterial({ color: "#A3A3A3", transparent: true, opacity: 0.45 })
   );
   ring2.rotation.x = -Math.PI / 3.1;
   ring2.rotation.z = 0.5;
@@ -431,18 +431,18 @@ function createMascot(canvas, options) {
   /* حلقهٔ تپش: هنگام success از بدنه بیرون می‌جهد و محو می‌شود */
   const burstRing = new THREE.Mesh(
     new THREE.TorusGeometry(1.0, 0.03, 8, 64),
-    new THREE.MeshBasicMaterial({ color: "#34D399", transparent: true, opacity: 0, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: "#E5E5E5", transparent: true, opacity: 0, depthWrite: false })
   );
   burstRing.rotation.x = Math.PI / 2.2;
   burstRing.visible = false;
   bodyGroup.add(burstRing);
 
-  const particleMat = new THREE.MeshBasicMaterial({ color: "#C084FC" });
+  const particleMat = new THREE.MeshBasicMaterial({ color: "#A3A3A3" });
   const particleGeo = new THREE.SphereGeometry(0.075, 12, 12);
   const trailGeo = new THREE.SphereGeometry(0.05, 10, 10);
   /* سه سطح شفافیتِ مشترک برای دنباله‌ها: هر چه عقب‌تر، کم‌رنگ‌تر */
   const trailMats = [0.55, 0.32, 0.14].map(function (op) {
-    return new THREE.MeshBasicMaterial({ color: "#C084FC", transparent: true, opacity: op, depthWrite: false });
+    return new THREE.MeshBasicMaterial({ color: "#A3A3A3", transparent: true, opacity: op, depthWrite: false });
   });
   const particles = [];
   for (let i = 0; i < 5; i++) {
@@ -710,7 +710,7 @@ function createMascot(canvas, options) {
         Math.cos(a) * r * 0.3 + 0.4
       );
       p.position.applyAxisAngle(new THREE.Vector3(1, 0, 0), ring.rotation.x);
-      p.material.color.set(thinking ? "#22D3EE" : "#C084FC");
+      p.material.color.set(thinking ? "#E5E5E5" : "#A3A3A3");
       p.scale.setScalar(thinking ? 1.5 : 1);
       const trail = p.userData.trail || [];
       for (let k = 0; k < trail.length; k++) {
@@ -732,8 +732,8 @@ function createMascot(canvas, options) {
     shellMat.opacity = sleep ? 0.1 : 0.2 + Math.sin(t * 1.7) * 0.07 + (listening ? state.amplitude * 0.2 : 0);
 
     const errK = error ? 1 : 0;
-    keyLight.color.set(errK ? "#F87171" : "#22D3EE");
-    rimLight.color.set(errK ? "#DC2643" : "#C084FC");
+    keyLight.color.set(errK ? "#F87171" : "#E5E5E5");
+    rimLight.color.set(errK ? "#DC2643" : "#A3A3A3");
     backLight.color.set(errK ? "#FCA5A5" : "#A5F3FC");
     keyLight.intensity = 22 * (sleep ? 0.4 : 1) * (1 + (speaking || listening ? Math.sin(t * 7) * 0.12 : 0));
     bodyMat.emissive.set(errK ? "#3A0B14" : "#1B1240");

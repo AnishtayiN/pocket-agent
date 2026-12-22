@@ -85,6 +85,30 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("thinking_mode", true)
         set(value) = prefs.edit().putBoolean("thinking_mode", value).apply()
 
+    /** Vega-style thinking level 0..4 (low → max), mapped onto the
+     *  provider's reasoning_effort scale. Only used when thinkingMode is on. */
+    var thinkLevel: Int
+        get() = prefs.getInt("think_level", 2).coerceIn(0, 4)
+        set(value) = prefs.edit().putInt("think_level", value.coerceIn(0, 4)).apply()
+
+    /** Agent execution mode (Vega): "auto" runs tools without confirmation,
+     *  "plan" presents a plan first and confirms sensitive actions,
+     *  "accept" (default) asks before every sensitive action. */
+    var execMode: String
+        get() = prefs.getString("exec_mode", "accept") ?: "accept"
+        set(value) = prefs.edit().putString("exec_mode", value).apply()
+
+    /** Let the agent's web tools reach the user's own local network
+     *  (LAN / loopback, plain HTTP). Cloud metadata stays blocked always. */
+    var allowLocalNetwork: Boolean
+        get() = prefs.getBoolean("allow_local_network", false)
+        set(value) = prefs.edit().putBoolean("allow_local_network", value).apply()
+
+    /** Sticky Key Router cursor: which of the user's API keys is active. */
+    var keyCursor: Int
+        get() = prefs.getInt("key_cursor", 0)
+        set(value) = prefs.edit().putInt("key_cursor", value).apply()
+
     /** Optional custom OpenAI-compatible provider (v9.13.0): e.g. a
      *  Cloudflare Workers AI / LM Studio / OpenAI-compatible gateway the user
      *  runs or subscribes to. Blank defaults to the built-in keyless

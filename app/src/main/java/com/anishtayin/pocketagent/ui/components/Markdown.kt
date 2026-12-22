@@ -296,7 +296,7 @@ private fun MarkdownBlocks(text: String) {
                                         text = number,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        color = p.onAccent
                                     )
                                 }
                                 Spacer(Modifier.width(8.dp))

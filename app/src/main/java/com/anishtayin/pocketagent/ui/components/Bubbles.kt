@@ -190,17 +190,11 @@ internal fun AssistantHeader(agentName: String, time: Long) {
     }
 }
 
-/** The answer appearing token-by-token with a blinking cursor. */
+/** The answer appearing with Vega's word-by-word StreamReveal cascade:
+ *  each word arrives dim and lifts to full opacity, so a burst of tokens
+ *  lands as writing rather than a paste. */
 @Composable
 internal fun StreamingBubble(text: String, reasoning: String, agentName: String) {
-    val p = LocalPalette.current
-    val transition = rememberInfiniteTransition(label = "cursor")
-    val cursorAlpha by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(tween(530), RepeatMode.Reverse),
-        label = "cursorAlpha"
-    )
     Column(modifier = Modifier.fillMaxWidth()) {
         AssistantHeader(agentName = agentName, time = 0L)
         Spacer(Modifier.height(7.dp))
@@ -208,16 +202,7 @@ internal fun StreamingBubble(text: String, reasoning: String, agentName: String)
             ReasoningSection(reasoning = reasoning, live = true)
             Spacer(Modifier.height(9.dp))
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Box(modifier = Modifier.weight(1f)) {
-                MessageContent(text)
-            }
-            Text(
-                text = "▌",
-                color = p.accent2,
-                modifier = Modifier.alpha(cursorAlpha)
-            )
-        }
+        VegaStreamingContent(text, Modifier.fillMaxWidth())
     }
 }
 

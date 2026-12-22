@@ -24,6 +24,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TipsAndUpdates
@@ -81,6 +84,12 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
     val mode by viewModel.themeMode
     val autoSpeak by viewModel.autoSpeak
     val thinking by viewModel.thinkingMode
+    val thinkLevel by viewModel.thinkLevel
+    val execMode by viewModel.execMode
+    val allowLocal by viewModel.allowLocalNetwork
+    val connectionResult by viewModel.connectionResult
+    val skillInstallResult by viewModel.skillInstallResult
+    var skillUrlField by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
 
     Scaffold(
@@ -157,10 +166,10 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
             }
             item {
                 Spacer(Modifier.height(14.dp))
-                SectionTitle("کلید API")
+                SectionTitle("کلیدهای API (Key Router)")
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "کلید خودت برای سرویس اصلی؛ خالی = حالت رایگان بدون کلید. کلید فقط روی همین گوشی ذخیره می‌شود.",
+                    text = "کلید خودت برای سرویس اصلی؛ خالی = حالت رایگان بدون کلید. چند کلید؟ هر خط یک کلید (تا ۵۰ تا) — روی محدودیت نرخ، خودکار به کلید بعدی می‌رود و کار قطع نمی‌شود. کلیدها فقط روی همین گوشی و رمزنگاری‌شده ذخیره می‌شوند.",
                     style = MaterialTheme.typography.bodySmall,
                     color = p.muted
                 )
@@ -169,8 +178,9 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                     value = apiKeyField,
                     onValueChange = { apiKeyField = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("کلید API خودت") },
-                    singleLine = true,
+                    label = { Text("کلیدها — هر خط یک کلید") },
+                    minLines = 1,
+                    maxLines = 5,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
@@ -217,6 +227,25 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("ذخیره پروایدر") }
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { viewModel.testConnection() },
+                    enabled = connectionResult != "",
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.CloudDone, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(if (connectionResult == "") "در حال تست اتصال…" else "تست اتصال به سرویس")
+                }
+                val result = connectionResult
+                if (result != null && result.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = result,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (result.startsWith("اتصال برقرار")) p.tileGreen else p.danger
+                    )
+                }
             }
             item {
                 Spacer(Modifier.height(14.dp))
@@ -246,7 +275,7 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) Color.White else p.muted
+                                color = if (selected) p.onAccent else p.muted
                             )
                         }
                     }
@@ -280,7 +309,131 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                         onCheckedChange = { viewModel.setThinkingMode(it) },
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = p.accent2,
-                            checkedThumbColor = Color.White
+                            checkedThumbColor = p.onAccent
+                        )
+                    )
+                }
+            }
+            if (thinking) {
+                item {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "سطح فکر کردن",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = p.text
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(p.softFill)
+                            .border(1.dp, p.hairline, RoundedCornerShape(14.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("کم", "متوسط", "زیاد", "خیلی", "حداکثر").forEachIndexed { level, label ->
+                            val selected = thinkLevel == level
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (selected) p.accent2 else Color.Transparent)
+                                    .clickable { viewModel.setThinkLevel(level) }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (selected) p.onAccent else p.muted
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "فکر عمیق‌تر = پاسخ دقیق‌تر ولی کندتر و پرمصرف‌تر",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = p.textFaint
+                    )
+                }
+            }
+            item {
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("حالت اجرای ابزارها")
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.softFill)
+                        .border(1.dp, p.hairline, RoundedCornerShape(14.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("auto" to "خودکار", "plan" to "برنامه‌ریزی", "accept" to "تأییدی").forEach { (value, label) ->
+                        val selected = execMode == value
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(if (selected) p.accent2 else Color.Transparent)
+                                .clickable { viewModel.setExecMode(value) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selected) p.onAccent else p.muted
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = when (execMode) {
+                        "auto" -> "ابزارها بدون تأیید اجرا می‌شوند — برای کارهای روتین"
+                        "plan" -> "اول پلن اجرا نشان داده می‌شود؛ تغییرات حساس تأیید می‌گیرند"
+                        else -> "پیشنهادی: هر تغییر فایل و اجرای کد پیش از اجرا تأیید تو را می‌گیرد"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = p.textFaint
+                )
+            }
+            item {
+                Spacer(Modifier.height(14.dp))
+                SectionTitle("شبکه و امنیت")
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.surface)
+                        .border(1.dp, p.hairline, RoundedCornerShape(14.dp))
+                        .padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Filled.Shield, contentDescription = null, tint = p.tileBlue, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(11.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("دسترسی ابزارها به شبکه محلی", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = p.text)
+                        Text(
+                            "اجازه می‌دهد ابزارهای وب به آدرس‌های LAN/localhost خودت برسند؛ سرویس‌های متادیتای ابری همیشه مسدودند",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = p.muted
+                        )
+                    }
+                    Switch(
+                        checked = allowLocal,
+                        onCheckedChange = { viewModel.setAllowLocalNetwork(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = p.accent2,
+                            checkedThumbColor = p.onAccent
                         )
                     )
                 }
@@ -313,7 +466,7 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                         onCheckedChange = { viewModel.setAutoSpeak(it) },
                         colors = SwitchDefaults.colors(
                             checkedTrackColor = p.accent2,
-                            checkedThumbColor = Color.White
+                            checkedThumbColor = p.onAccent
                         )
                     )
                 }
@@ -387,6 +540,34 @@ internal fun SettingsScreen(viewModel: AgentViewModel, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = p.muted
                 )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = skillUrlField,
+                    onValueChange = { skillUrlField = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("نصب مهارت از لینک گیت‌هاب") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+                )
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { viewModel.installSkillFromGitHub(skillUrlField) },
+                    enabled = skillInstallResult != "" && skillUrlField.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.CloudDownload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(if (skillInstallResult == "") "در حال خواندن ریپو و ساخت مهارت…" else "نصب مهارت از ریپو")
+                }
+                val installMsg = skillInstallResult
+                if (installMsg != null && installMsg.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = installMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (installMsg.endsWith("✓")) p.tileGreen else p.danger
+                    )
+                }
             }
             if (skills.isEmpty()) {
                 item {

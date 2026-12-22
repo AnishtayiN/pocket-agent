@@ -167,32 +167,23 @@ internal fun InputBar(viewModel: AgentViewModel) {
         label = "micScale"
     )
 
-    // the composer glows when the text field has focus (like the Android one)
+    // Vega composer: a flat surface card; focus swaps the hairline for a
+    // 60%-strength accent ring. Same geometry in both states — nothing shifts.
     var composerFocused by remember { mutableStateOf(false) }
     val sendInteraction = remember { MutableInteractionSource() }
-    // the aurora hairline slowly rotates while the composer is active
-    val composerAurora = rotatingAuroraBrush(
-        listOf(p.accent1, p.accent2, p.accent3),
-        periodMillis = 5000
-    )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 10.dp)
-            .shadow(
-                if (composerFocused) 12.dp else 6.dp,
-                RoundedCornerShape(28.dp),
-                spotColor = p.accent2.copy(alpha = if (composerFocused) 0.45f else 0.25f)
-            )
             .clip(RoundedCornerShape(28.dp))
             .background(p.surface)
             .border(
-                width = if (listening || busy || input.isNotBlank() || composerFocused) 1.5.dp else 1.dp,
-                brush = when {
-                    listening -> Brush.linearGradient(listOf(p.danger, p.danger))
-                    busy || input.isNotBlank() || composerFocused -> composerAurora
-                    else -> Brush.linearGradient(listOf(p.hairline, p.hairline))
+                width = 2.dp,
+                color = when {
+                    listening -> p.danger
+                    composerFocused || input.isNotBlank() -> p.accent2.copy(alpha = 0.6f)
+                    else -> if (p.dark) p.hairline else p.borderHi
                 },
                 shape = RoundedCornerShape(28.dp)
             )
@@ -288,24 +279,16 @@ internal fun InputBar(viewModel: AgentViewModel) {
                         }
                 )
             }
+            // Vega: ONE solid accent disc — send and stop share the same
+            // ground, only the glyph flips (arrow → square). The accent
+            // inverts per theme, so the glyph is always its inverse.
             Box(
                 modifier = Modifier
-                    .bouncyPress(sendInteraction, 0.88f)
+                    .bouncyPress(sendInteraction, 0.92f)
                     .size(44.dp)
                     .clip(CircleShape)
                     .background(
-                        when {
-                            busy -> Brush.linearGradient(
-                                listOf(Color(0xFFEF4444), Color(0xFFDC2626))
-                            )
-                            input.isNotBlank() -> p.accent
-                            else -> Brush.linearGradient(listOf(p.sendDisabled, p.sendDisabled))
-                        }
-                    )
-                    .shimmerSweep(
-                        enabled = input.isNotBlank() && !busy,
-                        periodMillis = 3200,
-                        peakAlpha = 0.35f
+                        if (busy || input.isNotBlank()) p.accent2 else p.sendDisabled
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -317,7 +300,7 @@ internal fun InputBar(viewModel: AgentViewModel) {
                         Icon(
                             Icons.Filled.Stop,
                             contentDescription = "توقف",
-                            tint = Color.White,
+                            tint = p.onAccent,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -330,7 +313,7 @@ internal fun InputBar(viewModel: AgentViewModel) {
                         Icon(
                             Icons.AutoMirrored.Filled.Send,
                             contentDescription = "ارسال",
-                            tint = Color.White,
+                            tint = if (input.isNotBlank()) p.onAccent else p.textFaint,
                             modifier = Modifier.size(20.dp)
                         )
                     }

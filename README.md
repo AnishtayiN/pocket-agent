@@ -180,7 +180,7 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 - راهنمای مشارکت: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - تاریخچهٔ نسخه‌ها: [`CHANGELOG.md`](CHANGELOG.md)
 - گزارش آسیب‌پذیری: [`SECURITY.md`](SECURITY.md)
-- مجوز: [MIT](LICENSE) — © 2026 AnishtayiN
+- مجوز: کد اصلی [MIT](LICENSE) — © 2026 AnishtayiN؛ از v9.14.0 بخش‌هایی از [Vega-Agent](https://github.com/Vegxz/Vega-Agent) (AGPL-3.0) پورت شده و **توزیع ترکیبی تحت [AGPL-3.0](LICENSE-AGPL-3.0.txt)** است — جزئیات در [NOTICE.md](NOTICE.md)
 
 ## سلب مسئولیت
 
@@ -206,5 +206,5 @@ memory and file contents are sent to free third-party services (Pollinations,
 APIsFreeLLM, Keenable — see the privacy section in the Persian README).
 Build Windows with `npm ci && npm test && npm run dist` from
 `windows_electron/`; build Android with `./gradlew assembleRelease`.
-License: MIT © 2026 AnishtayiN. See `CONTRIBUTING.md`, `CHANGELOG.md` and
+License: original code MIT © 2026 AnishtayiN; since v9.14.0 the combined work includes AGPL-3.0 code ported from Vega-Agent and is distributed under AGPL-3.0 (see `NOTICE.md`). See `CONTRIBUTING.md`, `CHANGELOG.md` and
 `SECURITY.md`.

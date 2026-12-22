@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Image
@@ -152,7 +153,7 @@ private fun FileCard(path: String) {
                     .background(p.accent),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+                Icon(icon, contentDescription = null, tint = p.onAccent, modifier = Modifier.size(21.dp))
             }
             Spacer(Modifier.width(11.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -192,6 +193,7 @@ private fun toolIcon(name: String?): ImageVector = when (name) {
     "verify" -> Icons.Filled.Psychology
     "generate_image" -> Icons.Filled.Image
     "write_file" -> Icons.Filled.Code
+    "edit_file" -> Icons.Filled.Edit
     "read_file", "process_file" -> Icons.Filled.Description
     "run_python", "run_python_file" -> Icons.Filled.PlayArrow
     "get_battery_info" -> Icons.Filled.BatteryFull
@@ -289,41 +291,19 @@ internal fun MessageRow(
         "tool-ui" -> ToolCard(msg)
         "plan-ui" -> PlanCard(msg.content)
         "user" -> {
+            // Vega: the user's turn is a raised neutral chip — no tail, no
+            // gradient, no shadow. The fill alone separates it from the page.
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.Start
             ) {
-                Box {
-                    // the little tail: a rotated square peeking from the
-                    // bubble's start corner — aligns correctly in RTL and LTR
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .offset(x = 26.dp, y = (-4).dp)
-                            .size(13.dp)
-                            .graphicsLayer { rotationZ = 45f }
-                            .background(p.userBubble2, RoundedCornerShape(2.dp))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .widthIn(max = 300.dp)
-                            .shadow(
-                                12.dp, RoundedCornerShape(20.dp),
-                                spotColor = p.accent3.copy(alpha = 0.45f)
-                            )
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                Brush.linearGradient(listOf(p.userBubble, p.userBubble2))
-                            )
-                            .border(
-                                1.dp,
-                                Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.30f), Color.Transparent)
-                                ),
-                                RoundedCornerShape(20.dp)
-                            )
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = 320.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(p.userBubble)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
                     Column {
                         val path = msg.imagePath
                         if (path != null) {
@@ -342,27 +322,44 @@ internal fun MessageRow(
                             Text(
                                 text = t,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = p.muted,
+                                color = p.textFaint,
                                 modifier = Modifier.align(Alignment.End)
                             )
                         }
                     }
                 }
+            }
+        }
+        "diff-ui" -> {
+            // Vega diff card: what an edit actually changed, +N/−N summary.
+            EnterAnimated {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    val label = msg.toolLabel
+                    if (!label.isNullOrBlank()) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = p.muted
+                        )
+                        Spacer(Modifier.height(5.dp))
+                    }
+                    VegaDiffContent(
+                        before = msg.diffBefore ?: "",
+                        after = msg.diffAfter ?: "",
+                        allNew = msg.diffAllNew,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
         else -> {
-            // Assistant: a soft glass card (depth level 1) lifting the answer
-            // off the ambient field — text contrast stays untouched.
+            // Vega: the assistant answers as plain text on the page — no
+            // bubble, no card. Structure comes from the rendered markdown.
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .depthPanel(
-                        Depth.Background, RoundedCornerShape(16.dp),
-                        p.glass, listOf(p.accent1, p.accent2, p.accent3),
-                        borderAlpha = 0.20f
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 2.dp)
             ) {
                 AssistantHeader(agentName = agentName, time = msg.time)
                 Spacer(Modifier.height(7.dp))
@@ -372,7 +369,7 @@ internal fun MessageRow(
                     if (msg.content.isNotBlank()) Spacer(Modifier.height(9.dp))
                 }
                 if (msg.content.isNotBlank()) {
-                    MessageContent(msg.content)
+                    VegaMessageContent(msg.content, Modifier.fillMaxWidth())
                 }
                 val path = msg.imagePath
                 if (path != null) {
