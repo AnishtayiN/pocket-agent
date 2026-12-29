@@ -40,7 +40,14 @@ const pythonGate = createPythonGate(function (code) {
   });
 });
 function denyPendingPythonConfirms() { pendingPythonConfirms.forEach(function (r) { r({ allowed: false, always: false }); }); pendingPythonConfirms.clear(); }
-const SUGGESTIONS = ["هوای تهران الان چطوره؟", "قیمت دلار و یورو امروز چنده؟", "یه عکس از غروب دریا بساز", "اخبار امروز دنیا رو بگو", "یه اسکریپت پایتون بنویس که فایل‌های تکراری رو پیدا کنه", "خلاصه‌ای از تاریخ ایران باستان بگو"];
+const SUGGESTIONS = [
+  { icon: "sky", title: "آب‌وهوا", text: "هوای تهران الان چطوره؟" },
+  { icon: "rates", title: "بازار ارز", text: "قیمت دلار و یورو امروز چنده؟" },
+  { icon: "art", title: "ساخت تصویر", text: "یه عکس از غروب دریا بساز" },
+  { icon: "news", title: "مرور اخبار", text: "اخبار امروز دنیا رو بگو" },
+  { icon: "code", title: "برنامه‌نویسی", text: "یه اسکریپت پایتون بنویس که فایل‌های تکراری رو پیدا کنه" },
+  { icon: "book", title: "مطالعه", text: "خلاصه‌ای از تاریخ ایران باستان بگو" },
+];
 function sendEvent(kind, payload) { if (win && !win.isDestroyed()) win.webContents.send("aura:event", { kind, payload }); }
 function createWindow() {
   win = new BrowserWindow({ width: 1240, height: 820, minWidth: 920, minHeight: 640, backgroundColor: "#070B14", title: "آورا — Aura", autoHideMenuBar: true, show: false,

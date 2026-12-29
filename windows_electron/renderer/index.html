@@ -6,6 +6,7 @@
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'">
 <title>آورا — Aura</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="orbit.css">
 </head>
 <body>
 
@@ -75,10 +76,25 @@
   <!-- بدنهٔ چت -->
   <main id="chat-scroll" class="chat-scroll">
     <section id="welcome" class="welcome hidden">
-      <canvas id="mascot-hero" width="340" height="340" class="mascot-hero"></canvas>
+      <div class="orbit-stage">
+        <svg aria-hidden="true" viewBox="0 0 640 180" fill="none">
+          <defs>
+            <linearGradient id="orbit-ink"><stop stop-color="#54efde"/><stop offset=".55" stop-color="#80aaff"/><stop offset="1" stop-color="#cb9aff"/></linearGradient>
+            <path id="spark" d="M0-7Q.7-1 6 0Q.7 1 0 7Q-.7 1-6 0Q-.7-1 0-7"/>
+          </defs>
+          <g stroke="url(#orbit-ink)" stroke-width=".9">
+            <ellipse cx="320" cy="90" rx="216" ry="47" transform="rotate(-10 320 90)" opacity=".48"/>
+            <ellipse cx="320" cy="90" rx="176" ry="49" transform="rotate(13 320 90)" opacity=".32"/>
+            <ellipse cx="320" cy="90" rx="298" ry="68" stroke-dasharray="1 7" opacity=".45"/>
+          </g>
+          <g fill="#83e9ea"><use href="#spark" x="132" y="55"/><circle cx="117" cy="140" r="3"/><circle cx="212" cy="45" r="2.5"/></g>
+          <g fill="#ccacff"><use href="#spark" x="521" y="117"/><circle cx="468" cy="30" r="3.5"/><circle cx="425" cy="155" r="2"/></g>
+        </svg>
+        <canvas id="mascot-hero" width="340" height="340" class="mascot-hero"></canvas>
+      </div>
       <h2 id="greeting">سلام!</h2>
       <p id="greeting-sub" class="greeting-sub"></p>
-      <div id="chips" class="chips"></div>
+      <div id="chips" class="chips" role="group" aria-label="شروع سریع"></div>
     </section>
     <div id="messages" class="messages"></div>
   </main>
@@ -92,7 +108,7 @@
       <button id="btn-paste" class="icon-btn" title="درج از کلیپ‌بورد">
         <svg viewBox="0 0 24 24" width="19" height="19"><path fill="currentColor" d="M16 2H8a2 2 0 0 0-2 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1a2 2 0 0 0-2-2zm-8 2h8v2H8V4zm-3 4h14v12H5V8z"/></svg>
       </button>
-      <textarea id="entry" rows="1" placeholder="بنویس تا جیبی برات انجامش بدهد…"></textarea>
+      <textarea id="entry" rows="1" aria-label="پیام" placeholder="پیامت رو اینجا بنویس…"></textarea>
       <button id="btn-send" class="send-btn" title="ارسال">
         <svg id="send-icon" viewBox="0 0 24 24" width="21" height="21"><path fill="currentColor" d="M3 20.5v-6l13-2.5L3 9.5v-6L21.5 12 3 20.5z"/></svg>
         <svg id="stop-icon" viewBox="0 0 24 24" width="21" height="21" class="hidden"><path fill="currentColor" d="M7 7h10v10H7z"/></svg>

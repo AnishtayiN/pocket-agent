@@ -1,0 +1,101 @@
+/* Orbit: keep Vega's flat reading surface; reserve chroma for navigation and actions. */
+:root {
+  color-scheme: dark;
+  --bg: #090f1c; --panel: #121c2e; --panel-solid: #121c2e;
+  --panel2: #19263b; --surface3: #24334d; --input-bg: #101a2c;
+  --text: #f1f6ff; --muted: #b5c3db; --faint: #98abc6;
+  --hair: #293953; --hair-hi: #506588;
+  --accent1: #6be8d6; --accent2: #8acbff; --accent3: #b7a5ff; --on-accent: #09182c;
+  --user-bub: #203959; --success: #67e7bd; --danger: #ff939f; --link: #89deff;
+  --code-bg: #0c1526; --code-lang: #83e9da; --table-head: #20314a; --table-stripe: #131e31;
+  --spectrum: linear-gradient(115deg, var(--accent1), var(--accent2) 54%, var(--accent3));
+}
+.atmosphere, .splash {
+  background: radial-gradient(ellipse 49% 56% at 30% 18%, #12374a77, transparent),
+              radial-gradient(ellipse 50% 60% at 72% 30%, #30266077, transparent), var(--bg);
+}
+.atmosphere #particles { display: block !important; opacity: .38; }
+.header { padding: 11px clamp(16px, 3vw, 52px); background: #0c1424ed; box-shadow: none; gap: 16px; }
+.header-right, .header-titles { min-width: 0; }
+.header-titles h1, #status-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.header-actions { flex: none; gap: 6px; }
+.header-actions .glass-btn { background: transparent; border-color: transparent; border-radius: 11px; min-height: 40px; }
+.header-actions .glass-btn:hover, .icon-btn:hover { background: #ffffff0b; color: var(--accent1); }
+.header-actions #btn-new { border-color: #65e4da4d; color: var(--accent1); background: #61e6cf0d; }
+.header-actions #btn-new svg { color: inherit; }
+.status-dot { flex: none; background: var(--success); box-shadow: 0 0 0 4px #67e7bd14; }
+.status-dot.busy { background: var(--accent3); }
+.splash-fill { background: var(--spectrum); }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--accent1); outline-offset: 3px; }
+
+/* Keep the composer in flow so even a five-line draft cannot cover the last reply. */
+.chat-scroll { padding: 18px 0; min-height: 0; overflow-x: hidden; }
+.welcome { min-height: 100%; max-width: 858px; padding: 0 24px; justify-content: center; }
+.orbit-stage { width: min(100%, 670px); height: clamp(108px, 23vh, 210px); position: relative; display: grid; place-items: center; }
+.orbit-stage svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.mascot-hero { width: clamp(108px, 23vh, 210px); height: auto; aspect-ratio: 1; filter: drop-shadow(0 0 26px #70c5ff45); mask-image: radial-gradient(circle, black 56%, transparent 71%); }
+.welcome h2, .splash-name {
+  background: var(--spectrum); background-clip: text; color: transparent; letter-spacing: 0;
+  line-height: 1.55; font-size: clamp(30px, 4.6vh, 42px); margin: 0;
+}
+.greeting-sub { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+.chips { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: clamp(16px, 3.5vh, 34px); }
+.chip {
+  --tone: var(--accent2); --slot: 0%;
+  display: grid; grid-template-columns: 32px 1fr; grid-template-rows: 32px 1fr; align-items: center;
+  gap: 8px 10px; text-align: start; padding: 14px 16px; border-radius: 18px;
+  background: linear-gradient(125deg, #131f33dc, #162239dc) padding-box,
+              linear-gradient(135deg, #ffffff08, color-mix(in srgb, var(--tone) 36%, transparent)) border-box;
+  border: 1px solid transparent; position: relative; animation-fill-mode: backwards;
+}
+.chip[data-icon="rates"] { --tone: #66eac5; --slot: 20%; }
+.chip[data-icon="art"] { --tone: #c2a4ff; --slot: 40%; }
+.chip[data-icon="news"] { --tone: #ffbd91; --slot: 60%; }
+.chip[data-icon="code"] { --tone: #7de0ed; --slot: 80%; }
+.chip[data-icon="book"] { --tone: #ffaac7; --slot: 100%; }
+.chip::before, .chip::after { content: ''; grid-area: 1 / 1; }
+.chip::before { width: 32px; height: 32px; border-radius: 10px; background: color-mix(in srgb, var(--tone) 13%, transparent); }
+.chip::after { width: 20px; height: 20px; justify-self: center; background: var(--tone); mask: url('orbit-icons.svg') var(--slot) center / 600% 100% no-repeat; }
+.chip strong { font-size: 15px; }
+.chip strong::after { content: '↖'; position: absolute; left: 16px; color: var(--faint); font: 16px sans-serif; }
+.chip span { grid-column: 1 / -1; color: var(--muted); align-self: start; font-size: 13px; line-height: 1.7; }
+.chip:hover, .chip:focus-visible { border-color: var(--tone); background: #1b2a43; box-shadow: 0 8px 18px #03081450; }
+.chip:hover strong::after { color: var(--tone); }
+.bubble-user { background: linear-gradient(120deg, #253960, #183c4d); border: 1px solid #426583; border-radius: 18px 18px 6px; }
+.msg-row.agent .msg-who, .tool-row.done .tool-spinner { color: var(--accent1); }
+.bubble-agent { overflow-wrap: anywhere; }
+.bubble-agent table { display: block; overflow-x: auto; }
+.bubble-agent blockquote { border-color: var(--accent3); }
+.composer-wrap { position: relative; flex: none; padding: 6px 20px 14px; }
+.composer { background: #152239; border: 1px solid var(--hair-hi); align-items: center; }
+.composer::before { background: var(--spectrum); }
+.composer.focused { box-shadow: 0 0 0 4px #87dafa0e, 0 10px 30px #03081660; }
+#entry { min-width: 0; background: transparent; font-size: 15px; caret-color: var(--accent1); }
+.send-btn { background: var(--spectrum); color: var(--on-accent); border-radius: 15px; }
+#send-icon { transform: scaleX(-1); }
+.send-btn.stop { background: var(--danger); }
+.status-bar { color: var(--faint); }
+@media (max-height: 725px) {
+  .orbit-stage { height: 122px; }
+  .mascot-hero { width: 122px; }
+  .chip { padding: 9px 13px; row-gap: 4px; }
+  .chips { gap: 8px; margin-top: 14px; }
+  .chat-scroll { padding-block: 10px; }
+  .composer-wrap { padding-block: 3px 7px; }
+}
+@media (max-width: 1080px) {
+  .header-actions .glass-btn:not(#btn-new) span { display: none; }
+  .header-actions .glass-btn:not(#btn-new) { width: 40px; padding: 0; justify-content: center; }
+}
+@media (max-width: 740px) {
+  .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .header { flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .header-actions { gap: 2px; }
+  .header-actions #btn-new span, #status-right { display: none; }
+  .composer-wrap { padding-inline: 10px; }
+}
+@media (max-width: 475px) { .chips { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) {
+  .atmosphere #particles { display: none !important; }
+  .chat-scroll { scroll-behavior: auto; }
+}

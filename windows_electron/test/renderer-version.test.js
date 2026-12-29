@@ -2,7 +2,7 @@
 /*
  * تست تک‌منبعی بودن نسخهٔ نمایشی (Finding 23, P2):
  * app.js:14 مقدار "9.5.0" و index.html:100 متن «v9.5.0» را هاردکد کرده‌اند،
- * در حالی که package.json (و storage.js) روی 9.14.0 هستند؛ boot بعداً
+ * در حالی که نسخهٔ واقعی از package.json می‌آید؛ boot بعداً
  * status-right را درست می‌کند، اما تا رسیدن bootstrap — و برای همیشه اگر
  * bootstrap خطا بدهد — نسخهٔ اشتباهِ 9.5.0 دیده می‌شود.
  * رفتار مورد انتظار: package.json تنها منبع حقیقت است؛ نسخه فقط از IPC
@@ -320,8 +320,12 @@ async function main() {
     assert.strictEqual(storage.APP_VERSION, PKG.version, "APP_VERSION باید دقیقاً برابر نسخهٔ package.json باشد، نه " + storage.APP_VERSION);
   });
 
-  await ok("package.json: نسخه 9.14.0 است (bump عمدی v9.14.0؛ فقط نمایش درست می‌شود)", async function () {
-    assert.strictEqual(PKG.version, "9.14.0", "نسخهٔ package.json باید 9.14.0 بماند، نه " + PKG.version);
+  await ok("package.json: نسخه با فایل قفل و نسخهٔ اندروید یکی است", async function () {
+    const lock = require("../package-lock.json");
+    assert.strictEqual(PKG.version, lock.version);
+    assert.strictEqual(PKG.version, lock.packages[""].version);
+    const android = fs.readFileSync(path.join(__dirname, "../../app/build.gradle.kts"), "utf8");
+    assert.strictEqual(PKG.version, android.match(/versionName\s*=\s*"([^"]+)"/)[1]);
   });
 
   /* --- رفتاری رندرر: نسخه فقط از IPC می‌آید --- */

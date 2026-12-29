@@ -291,8 +291,7 @@ internal fun MessageRow(
         "tool-ui" -> ToolCard(msg)
         "plan-ui" -> PlanCard(msg.content)
         "user" -> {
-            // Vega: the user's turn is a raised neutral chip — no tail, no
-            // gradient, no shadow. The fill alone separates it from the page.
+            // A tinted surface separates the user's turn from the flat reply.
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.Start
@@ -301,7 +300,7 @@ internal fun MessageRow(
                     modifier = Modifier
                         .widthIn(max = 320.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(p.userBubble)
+                        .background(Brush.linearGradient(listOf(p.userBubble, p.userBubble2)))
                         .padding(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Column {

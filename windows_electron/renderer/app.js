@@ -108,6 +108,8 @@ const particleLoop = { start: function () {}, stop: function () {} };
 
 /* ------------------------------------------------------------ اتمسفر: ذرات */
 function initParticles() {
+  const reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)");
+  if (reducedMotion && reducedMotion.matches) return;
   const cv = $("particles");
   const ctx = cv.getContext("2d");
   let W = 0, H = 0, stars = [];
@@ -176,7 +178,7 @@ function showWelcome(show) {
   if (show) {
     w.classList.remove("hidden");
     $("greeting").textContent = greetingText();
-    $("greeting-sub").textContent = "من " + state.agentName + " هستم، دستیار هوشمند تو. هر چیزی لازم داری — تحقیق وب، کد پایتون، عکس، آب‌وهوا و چند کار دیگر — فقط بگو.";
+    $("greeting-sub").textContent = "من " + state.agentName + " هستم. امروز از کجا شروع کنیم؟";
     if (!mascots.hero) {
       mascots.hero = createMascot($("mascot-hero"), { THREE: THREE, pointerHost: $("welcome"), onPoke: mascotPoke });
       $("mascot-hero").dataset.mascot = "hero";
@@ -190,10 +192,19 @@ function showWelcome(show) {
 function buildChips(suggestions) {
   const box = $("chips");
   box.innerHTML = "";
-  (suggestions || []).forEach(function (text) {
+  (suggestions || []).forEach(function (suggestion) {
+    const { text, title, icon } = typeof suggestion === "string" ? { text: suggestion } : suggestion;
     const b = document.createElement("button");
     b.className = "chip";
-    b.textContent = text;
+    if (title) {
+      b.dataset.icon = icon;
+      const label = document.createElement("strong");
+      label.textContent = title;
+      b.appendChild(label);
+    }
+    const prompt = document.createElement("span");
+    prompt.textContent = text;
+    b.appendChild(prompt);
     b.addEventListener("click", function () {
       $("entry").value = text;
       $("entry").focus();

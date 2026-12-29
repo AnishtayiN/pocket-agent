@@ -517,6 +517,8 @@ function createMascot(canvas, options) {
   const el = opts.pointerHost || canvas;
   function onPointerMove(ev) {
     const r = canvas.getBoundingClientRect();
+    // The pointer host can receive events during splash, while the canvas is hidden.
+    if (!r.width || !r.height) return;
     state.pointer.x = ((ev.clientX - r.left) / r.width - 0.5) * 2;
     state.pointer.y = ((ev.clientY - r.top) / r.height - 0.5) * 2;
   }

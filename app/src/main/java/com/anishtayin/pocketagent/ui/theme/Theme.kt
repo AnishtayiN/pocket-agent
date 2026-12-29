@@ -15,12 +15,8 @@ import com.anishtayin.pocketagent.R
 
 // ==== SECTION: palette ====
 
-/* "Vega" design language (ported from github.com/Vegxz/Vega-Agent, AGPL-3.0):
- * a near-monochrome system — Graphite dark / Paper light — with one accent
- * that INVERTS per theme (near-black on light, near-white on dark), flat
- * fills, hairline borders and iOS-style grouped surfaces. Meaning is carried
- * by lightness, weight and glyph, not hue; the only hues left are the
- * GitHub-style diff inks and the iOS settings tiles. */
+/* Orbit keeps Vega's semantic surfaces and diff inks. Accent colors are
+ * dark on the light canvas and luminous on the night canvas. */
 internal data class PocketPalette(
     val dark: Boolean,
     val bg: Color,
@@ -66,41 +62,41 @@ internal data class PocketPalette(
     val tileGray: Color,
     val tileIndigo: Color
 ) {
-    /** The accent "gradient" is a flat monochrome fill in the Vega system. */
+    /** Shared spectrum for emphasis, not for body copy. */
     val accent: Brush get() = Brush.linearGradient(listOf(accent1, accent2, accent3))
 }
 
 internal val LightPalette = PocketPalette(
     dark = false,
-    bg = Color(0xFFF2F2F7),          // iOS systemGray6 page
+    bg = Color(0xFFF1F6FC),
     surface = Color(0xFFFFFFFF),
     glass = Color(0xFFFFFFFF),
-    hairline = Color(0xFFEDEDED),
-    softFill = Color(0xFFF0F0F0),    // SURFACE_2
-    userBubble = Color(0xFFF0F0F0),
-    userBubble2 = Color(0xFFF0F0F0),
-    text = Color(0xFF0D0D0D),
-    muted = Color(0xFF696969),
-    accent1 = Color(0xFF0D0D0D),
-    accent2 = Color(0xFF0D0D0D),
-    accent3 = Color(0xFF3D3D3D),
-    chipBg = Color(0xFFF0F0F0),
-    chipBorder = Color(0xFFDCDCDC),
-    chipText = Color(0xFF0D0D0D),
-    link = Color(0xFF0D0D0D),
-    inlineCodeBg = Color(0xFFE6E6E6),
-    success = Color(0xFF2B2B2B),
-    danger = Color(0xFFFF3B30),      // iOS system red — destructive only
-    sendDisabled = Color(0xFFE6E6E6),
-    orbAlpha = 0f,                   // flat page: no ambient orbs
+    hairline = Color(0xFFDBE5F2),
+    softFill = Color(0xFFEAF1FA),
+    userBubble = Color(0xFFDDEBFF),
+    userBubble2 = Color(0xFFD6F4EF),
+    text = Color(0xFF14233B),
+    muted = Color(0xFF475970),
+    accent1 = Color(0xFF006961),
+    accent2 = Color(0xFF2258A3),
+    accent3 = Color(0xFF633DA6),
+    chipBg = Color(0xFFF6FAFF),
+    chipBorder = Color(0xFFBBCDE2),
+    chipText = Color(0xFF21395C),
+    link = Color(0xFF135493),
+    inlineCodeBg = Color(0xFFE0EAF6),
+    success = Color(0xFF006B51),
+    danger = Color(0xFFB62942),
+    sendDisabled = Color(0xFFE0EAF6),
+    orbAlpha = 0f,
     onAccent = Color(0xFFFFFFFF),
-    accentText = Color(0xFF0D0D0D),
-    surface2 = Color(0xFFF0F0F0),
-    surface3 = Color(0xFFE6E6E6),
-    borderHi = Color(0xFFDCDCDC),
-    textFaint = Color(0xFF858585),
-    tableHead = Color(0xFFE7E7E7),
-    tableStripe = Color(0xFFF4F4F4),
+    accentText = Color(0xFF2258A3),
+    surface2 = Color(0xFFEAF1FA),
+    surface3 = Color(0xFFE0EAF6),
+    borderHi = Color(0xFFBBCDE2),
+    textFaint = Color(0xFF52647E),
+    tableHead = Color(0xFFDBE8F7),
+    tableStripe = Color(0xFFF1F6FC),
     diffAdd = Color(0xFF1A7F37),
     diffAddBg = Color(0xFFE6FFEC),
     diffDel = Color(0xFFCF222E),
@@ -117,35 +113,35 @@ internal val LightPalette = PocketPalette(
 
 internal val DarkPalette = PocketPalette(
     dark = true,
-    bg = Color(0xFF0D0D0D),          // graphite
-    surface = Color(0xFF1A1A1A),
-    glass = Color(0xFF1A1A1A),
-    hairline = Color(0xFF262626),
-    softFill = Color(0xFF242424),
-    userBubble = Color(0xFF242424),
-    userBubble2 = Color(0xFF242424),
-    text = Color(0xFFF7F7F7),
-    muted = Color(0xFFA3A3A3),
-    accent1 = Color(0xFFF7F7F7),
-    accent2 = Color(0xFFF7F7F7),
-    accent3 = Color(0xFFE0E0E0),
-    chipBg = Color(0xFF242424),
-    chipBorder = Color(0xFF383838),
-    chipText = Color(0xFFF7F7F7),
-    link = Color(0xFFF7F7F7),
-    inlineCodeBg = Color(0xFF2F2F2F),
-    success = Color(0xFFE5E5E5),
-    danger = Color(0xFFFF453A),
-    sendDisabled = Color(0xFF2F2F2F),
+    bg = Color(0xFF090F1C),
+    surface = Color(0xFF121C2E),
+    glass = Color(0xFF121C2E),
+    hairline = Color(0xFF293953),
+    softFill = Color(0xFF19263B),
+    userBubble = Color(0xFF253960),
+    userBubble2 = Color(0xFF183C4D),
+    text = Color(0xFFF1F6FF),
+    muted = Color(0xFFB5C3DB),
+    accent1 = Color(0xFF6BE8D6),
+    accent2 = Color(0xFF8ACBFF),
+    accent3 = Color(0xFFB7A5FF),
+    chipBg = Color(0xFF19263B),
+    chipBorder = Color(0xFF3A506F),
+    chipText = Color(0xFFF1F6FF),
+    link = Color(0xFF89DEFF),
+    inlineCodeBg = Color(0xFF24334D),
+    success = Color(0xFF67E7BD),
+    danger = Color(0xFFFF939F),
+    sendDisabled = Color(0xFF24334D),
     orbAlpha = 0f,
-    onAccent = Color(0xFF0D0D0D),
-    accentText = Color(0xFFF7F7F7),
-    surface2 = Color(0xFF242424),
-    surface3 = Color(0xFF2F2F2F),
-    borderHi = Color(0xFF383838),
-    textFaint = Color(0xFF737373),
-    tableHead = Color(0xFF2E2E2E),
-    tableStripe = Color(0xFF292929),
+    onAccent = Color(0xFF09182C),
+    accentText = Color(0xFF8ACBFF),
+    surface2 = Color(0xFF19263B),
+    surface3 = Color(0xFF24334D),
+    borderHi = Color(0xFF506588),
+    textFaint = Color(0xFF98ABC6),
+    tableHead = Color(0xFF20314A),
+    tableStripe = Color(0xFF131E31),
     diffAdd = Color(0xFF3FB950),
     diffAddBg = Color(0x3A2EA043),
     diffDel = Color(0xFFF85149),
@@ -180,6 +176,7 @@ internal val JetBrainsMonoFamily = FontFamily(
 )
 
 internal fun vegaTypography() = Typography(
+    headlineLarge = TextStyle(fontFamily = VazirmatnFamily, fontWeight = FontWeight.ExtraBold, fontSize = 30.sp, lineHeight = 44.sp),
     headlineSmall = TextStyle(fontFamily = VazirmatnFamily, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 32.sp),
     titleLarge = TextStyle(fontFamily = VazirmatnFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 30.sp),
     titleMedium = TextStyle(fontFamily = VazirmatnFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 26.sp),

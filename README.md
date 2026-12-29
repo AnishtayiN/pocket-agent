@@ -6,20 +6,20 @@
 تأیید خودتان — کد پایتون اجرا کند. رابط کاربری فارسی و راست‌به‌چپ است و زبان
 پیش‌فرض برنامه `fa` است.
 
-> **نسخهٔ فعلی: 9.13.0** — شمارهٔ نسخه در
-> `windows_electron/package.json` و `app/build.gradle.kts` روی 9.13.0 قفل شده است.
+> **نسخهٔ فعلی: 9.15.0 — مدار (Orbit)**
+> صفحهٔ شروع تازه، کارت‌های پیشنهاد و کادر پیام بازطراحی‌شده در ویندوز و اندروید.
 
 ## نصب
 
 ### ویندوز
 
-1. از صفحهٔ Releases مخزن، فایل نصب‌کنندهٔ ویندوز (`Aura-Setup-v9.13.0.exe`)
-   یا نسخهٔ قابل‌حمل (`Aura-Portable-v9.13.0.exe`) را دانلود و اجرا کنید.
+1. از صفحهٔ Releases مخزن، فایل نصب‌کنندهٔ ویندوز (`Aura-Setup-v9.15.0.exe`)
+   یا نسخهٔ قابل‌حمل (`Aura-Portable-v9.15.0.exe`) را دانلود و اجرا کنید.
 2. یا از روی سورس اجرا کنید (به بخش «ساخت از روی سورس» نگاه کنید).
 
 ### اندروید
 
-1. فایل APK نسخهٔ 9.13.0 را از صفحهٔ Releases دانلود کنید.
+1. فایل `Aura-v9.15.0.apk` را از صفحهٔ Releases دانلود کنید.
 2. روی گوشی نصب کنید. اندروید ۷ به بالا پشتیبانی می‌شود (`minSdk = 24`).
 
 > **فقط پردازندهٔ ۶۴ بیتی ARM:** این APK فقط روی گوشی‌های ۶۴ بیتی ARM
@@ -49,7 +49,7 @@
 ```bash
 cd windows_electron
 npm ci        # یا npm install
-npm test      # اجرای تست‌ها (۲۷ فایل تست با node، در مجموع ۳۱۸ بررسی)
+npm test      # اجرای مجموعه‌تست‌های ویندوز با Node.js
 npm start     # اجرای برنامه
 npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌حمل — خروجی در dist/
 ```
@@ -57,7 +57,7 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 ### اندروید (Kotlin + Jetpack Compose)
 
 ```bash
-./gradlew test --no-daemon            # اجرای تست‌های واحد (۱۰۵ تست واحد JVM)
+./gradlew test --no-daemon            # اجرای تست‌های واحد JVM در دو حالت Debug و Release
 ./gradlew assembleRelease --no-daemon # ساخت APK نسخهٔ انتشار
 ```
 
@@ -195,7 +195,7 @@ npm run dist  # ساخت نصب‌کننده (NSIS) و نسخهٔ قابل‌ح�
 ## English summary
 
 **Aura** is a Persian-first personal AI assistant for Windows (Electron) and
-Android (Kotlin + Jetpack Compose), version 9.13.0. It chats, searches the web,
+Android (Kotlin + Jetpack Compose), version 9.15.0. It chats, searches the web,
 fetches pages, generates images, checks weather and exchange rates, reads and
 writes files in its workspace, calculates math offline, converts units, checks live crypto prices, makes QR codes, and runs Python code — on Windows only after
 your explicit confirmation, and only if Python 3 is installed on the system.

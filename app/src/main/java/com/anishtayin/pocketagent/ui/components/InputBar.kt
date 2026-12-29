@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,7 +53,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -76,7 +75,7 @@ import kotlinx.coroutines.launch
 
 // ==== SECTION: composer ====
 
-/** Floating composer: attach menu, live mic dictation, and a circular send
+/** Floating composer: attach menu, live mic dictation, and a send action
  *  that turns into a red stop while the agent works. */
 @Composable
 internal fun InputBar(viewModel: AgentViewModel) {
@@ -167,8 +166,7 @@ internal fun InputBar(viewModel: AgentViewModel) {
         label = "micScale"
     )
 
-    // Vega composer: a flat surface card; focus swaps the hairline for a
-    // 60%-strength accent ring. Same geometry in both states — nothing shifts.
+    // Fixed geometry keeps the text still when the focus ring changes.
     var composerFocused by remember { mutableStateOf(false) }
     val sendInteraction = remember { MutableInteractionSource() }
 
@@ -176,16 +174,17 @@ internal fun InputBar(viewModel: AgentViewModel) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 10.dp)
-            .clip(RoundedCornerShape(28.dp))
+            .shadow(8.dp, RoundedCornerShape(24.dp), spotColor = p.accent2.copy(alpha = 0.24f))
+            .clip(RoundedCornerShape(24.dp))
             .background(p.surface)
             .border(
-                width = 2.dp,
-                color = when {
-                    listening -> p.danger
-                    composerFocused || input.isNotBlank() -> p.accent2.copy(alpha = 0.6f)
-                    else -> if (p.dark) p.hairline else p.borderHi
+                width = 1.dp,
+                brush = when {
+                    listening -> SolidColor(p.danger)
+                    composerFocused || input.isNotBlank() -> p.accent
+                    else -> SolidColor(p.borderHi)
                 },
-                shape = RoundedCornerShape(28.dp)
+                shape = RoundedCornerShape(24.dp)
             )
     ) {
         Row(
@@ -279,16 +278,18 @@ internal fun InputBar(viewModel: AgentViewModel) {
                         }
                 )
             }
-            // Vega: ONE solid accent disc — send and stop share the same
-            // ground, only the glyph flips (arrow → square). The accent
-            // inverts per theme, so the glyph is always its inverse.
+            val canSend = input.isNotBlank() && !processing
             Box(
                 modifier = Modifier
                     .bouncyPress(sendInteraction, 0.92f)
-                    .size(44.dp)
-                    .clip(CircleShape)
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(
-                        if (busy || input.isNotBlank()) p.accent2 else p.sendDisabled
+                        when {
+                            busy -> SolidColor(p.danger)
+                            canSend -> p.accent
+                            else -> SolidColor(p.sendDisabled)
+                        }
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -307,13 +308,13 @@ internal fun InputBar(viewModel: AgentViewModel) {
                 } else {
                     IconButton(
                         onClick = { submit() },
-                        enabled = input.isNotBlank() && !processing,
+                        enabled = canSend,
                         interactionSource = sendInteraction
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.Send,
                             contentDescription = "ارسال",
-                            tint = if (input.isNotBlank()) p.onAccent else p.textFaint,
+                            tint = if (canSend) p.onAccent else p.textFaint,
                             modifier = Modifier.size(20.dp)
                         )
                     }
