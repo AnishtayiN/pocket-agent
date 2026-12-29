@@ -44,7 +44,7 @@ const EMPTY_ANSWER_MSG = "خطا: پاسخ خالی از سرویس رسید؛ �
 
 /* ------------------------------------------------------------ ماسکات‌ها */
 const mascots = {
-  mini: createMascot($("mascot-mini"), { THREE: THREE, pointerHost: document.body, onPoke: mascotPoke }),
+  mini: createMascot($("mascot-mini"), { portrait: true, pointerHost: document.body, onPoke: mascotPoke }),
   hero: null,
   voice: null,
   splash: createMascot($("splash-mascot"), { THREE: THREE, onPoke: function () {} }),
@@ -180,7 +180,7 @@ function showWelcome(show) {
     $("greeting").textContent = greetingText();
     $("greeting-sub").textContent = "من " + state.agentName + " هستم. امروز از کجا شروع کنیم؟";
     if (!mascots.hero) {
-      mascots.hero = createMascot($("mascot-hero"), { THREE: THREE, pointerHost: $("welcome"), onPoke: mascotPoke });
+      mascots.hero = createMascot($("mascot-hero"), { portrait: true, pointerHost: $("welcome"), onPoke: mascotPoke });
       $("mascot-hero").dataset.mascot = "hero";
       mascotObserver.observe($("mascot-hero"));
     }

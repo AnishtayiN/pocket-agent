@@ -77,7 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.anishtayin.pocketagent.AgentViewModel
 import com.anishtayin.pocketagent.ui.components.AuraDialog
-import com.anishtayin.pocketagent.ui.components.AuraOrb
+import com.anishtayin.pocketagent.ui.components.NovaPortrait
 import com.anishtayin.pocketagent.ui.components.EmptyState
 import com.anishtayin.pocketagent.ui.components.InputBar
 import com.anishtayin.pocketagent.ui.components.MessageRow
@@ -346,8 +346,10 @@ private fun HeaderBar(
         }
     }
     val orbMode = when {
+        viewModel.isListening.value -> OrbMode.Listening
+        viewModel.isSpeaking.value -> OrbMode.Speaking
         successPulse -> OrbMode.Success
-        busy -> OrbMode.Thinking
+        busy || viewModel.isProcessing.value -> OrbMode.Thinking
         else -> OrbMode.Idle
     }
     val mode by viewModel.themeMode
@@ -382,7 +384,7 @@ private fun HeaderBar(
                 .padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            AuraOrb(42.dp, orbMode, p)
+            NovaPortrait(48.dp, orbMode)
                 Spacer(Modifier.width(11.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

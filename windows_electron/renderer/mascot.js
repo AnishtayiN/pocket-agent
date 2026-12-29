@@ -18,9 +18,122 @@ const MASCOT_REACTIONS = [
   "اوکیه، حسابی‌ام!",
 ];
 
+/* Compact Nova portrait. The atlas holds the face, two eyes and two curved lids.
+   Only animate while the gaze is settling, blinking, or reacting to a change. */
+function createPortrait(canvas, opts) {
+  const ctx = canvas.getContext("2d");
+  const host = opts.pointerHost || canvas;
+  const image = new Image();
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const clamp = v => Math.max(-1, Math.min(1, v));
+  let ready = false, visible = true, disposed = false, reduced = !!opts.reduced;
+  let mode = "idle", until = 0, nextBlink = 0, poke = 0;
+  let x = 0, y = 0, targetX = 0, targetY = 0, last = 0, raf = 0, timer = 0;
+
+  function wake() {
+    clearTimeout(timer);
+    if (!disposed && visible && ready && !raf) raf = requestAnimationFrame(draw);
+  }
+  function resize() {
+    const size = Math.round((canvas.clientWidth || 128) * Math.min(3, Math.max(2, window.devicePixelRatio || 1)));
+    if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size;
+    wake();
+  }
+  function move(e) {
+    if (!visible || disposed || motion.matches || reduced) return;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    // Normalise over a comfortable part of the window, not the tiny avatar.
+    targetX = clamp((e.clientX - r.left - r.width / 2) / Math.max(200, innerWidth * 0.68));
+    targetY = clamp((e.clientY - r.top - r.height / 2) / Math.max(180, innerHeight * 0.75));
+    wake();
+  }
+  function reset() { targetX = targetY = 0; wake(); }
+  function tap() {
+    poke = performance.now() + 500;
+    if (opts.onPoke) opts.onPoke(MASCOT_REACTIONS[Math.floor(Math.random() * MASCOT_REACTIONS.length)]);
+    wake();
+  }
+  function draw(now) {
+    raf = 0;
+    if (!visible || disposed || !ready) return;
+    if (until && now >= until) { mode = "idle"; until = 0; }
+    const still = motion.matches || reduced;
+    const happy = mode === "success" || now < poke;
+    const asleep = mode === "sleep";
+    const thinking = mode === "thinking";
+    const tx = still || asleep ? 0 : thinking ? 0.55 : targetX;
+    const ty = still || asleep ? 0 : thinking ? -0.85 : targetY;
+    const ease = still ? 1 : 1 - Math.exp(-Math.min(50, now - last) / 86);
+    last = now;
+    x += (tx - x) * ease; y += (ty - y) * ease;
+    if (!nextBlink || now > nextBlink + 190) nextBlink = now + 3100 + Math.random() * 2300;
+    const blinking = !still && !asleep && !happy && now >= nextBlink;
+    const open = blinking ? Math.abs(Math.cos(Math.PI * (now - nextBlink) / 190)) : 1;
+    const talk = !still && (mode === "speaking" || mode === "listening");
+    const lift = still ? 0 : now < poke ? Math.sin((poke - now) * Math.PI / 500) * 13 : talk ? 4 * Math.sin(now / 115) : 0;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const scale = canvas.width / 512;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.translate(256 + x * 5, 256 + y * 4 - lift);
+    ctx.rotate(x * 0.045 + (mode === "error" ? -0.09 : 0));
+    ctx.globalAlpha = asleep ? 0.73 : 1;
+    ctx.drawImage(image, 0, 0, 512, 512, -256, -256, 512, 512);
+    for (let i = 0; i < 2; i++) {
+      const cx = i ? 111 : -110;
+      if (asleep || happy || open < 0.17) {
+        ctx.drawImage(image, happy ? 400 : 320, 512, 80, 120, cx - 70, -64, 140, 210);
+      } else {
+        ctx.drawImage(image, 160 * i, 512, 160, 160, cx - 80 + 11 * x, 32 - 80 * open + 8 * y, 160, 160 * open);
+      }
+    }
+    if (blinking || talk || (!still && now < poke) || Math.abs(tx - x) + Math.abs(ty - y) > 0.005) {
+      wake();
+    } else {
+      const due = Math.min(until || Infinity, now < poke ? poke : Infinity, still || asleep || happy ? Infinity : nextBlink);
+      if (Number.isFinite(due)) timer = setTimeout(wake, Math.max(1, due - now));
+    }
+  }
+  host.addEventListener("pointermove", move);
+  host.addEventListener("pointerleave", reset);
+  canvas.addEventListener("pointerdown", tap);
+  window.addEventListener("resize", resize);
+  window.addEventListener("blur", reset);
+  motion.addEventListener("change", reset);
+  image.onload = () => { ready = true; resize(); };
+  image.src = "./nova.webp";
+  return {
+    setState(value) {
+      if (value === mode && !until) return;
+      mode = value;
+      until = value === "success" ? performance.now() + 1200 : value === "error" ? performance.now() + 900 : 0;
+      wake();
+    },
+    setVisible(value) {
+      visible = value;
+      if (visible) resize();
+      else { clearTimeout(timer); cancelAnimationFrame(raf); raf = 0; }
+    },
+    setReduced(value) { reduced = value; reset(); },
+    dispose() {
+      disposed = true;
+      image.onload = null;
+      clearTimeout(timer); cancelAnimationFrame(raf);
+      host.removeEventListener("pointermove", move);
+      host.removeEventListener("pointerleave", reset);
+      canvas.removeEventListener("pointerdown", tap);
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("blur", reset);
+      motion.removeEventListener("change", reset);
+    },
+  };
+}
+
 /* حالت‌ها: idle / listening / thinking / speaking / success / error / sleep */
 function createMascot(canvas, options) {
   const opts = options || {};
+  if (opts.portrait) return createPortrait(canvas, opts);
   let THREE = opts.THREE;
   if (!THREE && typeof window !== "undefined" && window.THREE) THREE = window.THREE;
 
@@ -52,7 +165,7 @@ function createMascot(canvas, options) {
     });
   } catch (_e) {
     // بدون WebGL: هیچ — لایهٔ UI مستقل کار می‌کند
-    return { setState: function () {}, tick: function () {}, dispose: function () {} };
+    return { setState() {}, setVisible() {}, setReduced() {}, dispose() {} };
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = false;

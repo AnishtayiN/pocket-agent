@@ -70,7 +70,7 @@ private fun OrbitHero() {
                 }
             }
         }
-        AuraOrb(120.dp, OrbMode.Idle, p, onPoke = {})
+        NovaPortrait(108.dp, OrbMode.Idle)
     }
 }
 
