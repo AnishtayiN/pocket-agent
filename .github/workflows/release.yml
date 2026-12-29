@@ -4,16 +4,70 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing version tag to release (leave blank for a build-only run)
+        required: false
+        type: string
+
+concurrency:
+  group: aura-release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
+  GH_REPO: ${{ github.repository }}
+
 jobs:
+  prepare:
+    name: Pin source and prepare draft
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pin.outputs.sha }}
+      draft: ${{ steps.draft.outputs.id }}
+    steps:
+      - name: Validate release tag
+        if: env.RELEASE_TAG != ''
+        run: '[[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG && format('refs/tags/{0}', env.RELEASE_TAG) || github.sha }}
+          persist-credentials: false
+      - id: pin
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - id: draft
+        if: env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "v$(jq -r .version windows_electron/package.json)" = "$RELEASE_TAG"
+          # Only resume an unpublished tag. Never overwrite a published release.
+          existing=$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | [.id, .draft] | @tsv")
+          if [[ -n "$existing" ]]; then
+            read -r id draft <<< "$existing"
+            test "$draft" = true
+          else
+            awk -v v="[${RELEASE_TAG#v}]" '/^## / { if (show) exit; show=($2==v); next } show' CHANGELOG.md > notes.md
+            test -s notes.md
+            printf '\n### دانلود\n- اندروید ۷ به بالا، ARM64: `Aura-%s.apk`\n- ویندوز x64: `Aura-Setup-%s.exe` یا `Aura-Portable-%s.exe`\n\nممکن است SmartScreen برای نسخهٔ بدون امضای ویندوز هشدار دهد. برای مجوز AGPL-3.0 به `NOTICE.md` مراجعه کنید.\n' "$RELEASE_TAG" "$RELEASE_TAG" "$RELEASE_TAG" >> notes.md
+            title="Aura $RELEASE_TAG"
+            if [[ "$RELEASE_TAG" == v9.15.0 ]]; then title="$title — مدار (Orbit)"; fi
+            id=$(gh api "repos/$GH_REPO/releases" -f tag_name="$RELEASE_TAG" -f name="$title" -F draft=true -F body=@notes.md --jq .id)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
   android:
+    needs: prepare
     name: Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
@@ -78,35 +132,42 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk "Aura-${{ github.ref_name }}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "Aura-${RELEASE_TAG:-build}.apk"
+
+      - name: Upload signed APK to draft
+        if: env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" "Aura-$RELEASE_TAG.apk"
 
       - uses: actions/upload-artifact@v4
+        if: env.RELEASE_TAG == ''
         with:
           name: aura-apk
           path: "Aura-*.apk"
 
   windows-electron:
+    needs: prepare
     name: Windows EXE (Electron)
-    # Independent of the `android` job (Finding 35): an Android build
-    # failure must not kill the Windows build/tests. This job consumes
-    # nothing from Android - no job outputs, no artifacts - and publishes
-    # nothing itself; the `release` job below collects both artifacts.
     runs-on: windows-latest
     defaults:
       run:
         working-directory: windows_electron
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
 
       - name: Verify version matches tag
-        if: startsWith(github.ref, 'refs/tags/')
+        if: env.RELEASE_TAG != ''
         shell: pwsh
         run: |
-          $tag = "${{ github.ref_name }}" -replace '^v', ''
+          $tag = $env:RELEASE_TAG -replace '^v', ''
           $pkg = (Get-Content package.json | ConvertFrom-Json).version
           if ($tag -ne $pkg) {
             Write-Error "Version mismatch: tag=v$tag but package.json=$pkg"
@@ -140,17 +201,21 @@ jobs:
             Set-Content -Path $pfx -AsByteStream
           "CSC_LINK=$pfx" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      # Single publisher for this release is the `release` job below
-      # (softprops/action-gh-release). electron-builder would otherwise
-      # try to publish itself on tag builds (the `publish` block in
-      # package.json exists for electron-updater) and fail without a
-      # GH_TOKEN, so never publish from this step.
+      # Only the final job may publish; keep electron-builder in packaging mode.
       - name: Build installer + portable
         env:
           CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: npm run dist -- -p never
 
+      - name: Upload Windows packages to draft
+        if: env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release upload "$env:RELEASE_TAG" "dist/Aura-Setup-${env:RELEASE_TAG}.exe" "dist/Aura-Portable-${env:RELEASE_TAG}.exe"
+
       - uses: actions/upload-artifact@v4
+        if: env.RELEASE_TAG == ''
         with:
           name: aura-windows
           path: |
@@ -159,46 +224,18 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    # Single publisher for the tag release (softprops/action-gh-release
-    # README: "Use one publisher per release" - concurrent publishers
-    # race on release creation and can leave assets missing). This job
-    # needs both builds, but ONLY the release step does: the Windows
-    # build/test job above runs independently of Android.
-    needs: [android, windows-electron]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [prepare, android, windows-electron]
+    if: needs.prepare.outputs.draft != ''
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: aura-apk
-          path: release-assets
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: aura-windows
-          path: release-assets
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            release-assets/**/Aura-*.apk
-            release-assets/**/Aura-Setup-*.exe
-            release-assets/**/Aura-Portable-*.exe
-          name: Aura ${{ github.ref_name }} — مدار (Orbit)
-          fail_on_unmatched_files: true
-          body: |
-            ## آورا — مدار (Orbit)
-
-            صفحهٔ شروع ویندوز و اندروید با مدارهای دور آورا، رنگ‌های سرمه‌ای، فیروزه‌ای و بنفش و کارت‌های شروع سریع بازطراحی شد.
-
-            - هر کارت متن پیشنهاد را نشان می‌دهد و با یک لمس همان پیام را می‌فرستد.
-            - حباب‌های پیام و کادر نوشتن خواناتر شده‌اند و دکمهٔ توقف از ارسال متمایز است.
-            - **اندروید:** تم روشن و تاریک، چیدمان یک تا سه ستونه متناسب با عرض صفحه و تایپوگرافی فارسی.
-            - **ویندوز:** کادر چندخطی دیگر آخرین پیام را نمی‌پوشاند؛ فوکوس صفحه‌کلید و کاهش حرکت پس‌زمینه هم پشتیبانی می‌شوند.
-
-            ### دانلود
-            - **اندروید ۷ به بالا، ARM64:** `Aura-${{ github.ref_name }}.apk`
-            - **ویندوز ۱۰ و ۱۱، x64:** نصاب `Aura-Setup-${{ github.ref_name }}.exe` یا نسخهٔ بدون نصب `Aura-Portable-${{ github.ref_name }}.exe`. در صورت نبود گواهی امضا ممکن است SmartScreen هشدار دهد.
-
-            توزیع ترکیبی تحت AGPL-3.0 است؛ برای مجوز بخش‌های آورا و Vega-Agent به `NOTICE.md` مراجعه کنید.
+      - name: Publish only a complete draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ needs.prepare.outputs.draft }}
+        run: |
+          endpoint="repos/$GH_REPO/releases/$DRAFT_ID"
+          gh api "$endpoint" | jq -e --arg t "$RELEASE_TAG" '
+            .draft and .tag_name == $t and (.assets | length == 3) and
+            ([.assets[] | select(.state == "uploaded" and .size > 0) | .name] | sort) ==
+            (["Aura-\($t).apk", "Aura-Setup-\($t).exe", "Aura-Portable-\($t).exe"] | sort)'
+          gh api --method PATCH "$endpoint" -F draft=false --jq .html_url
